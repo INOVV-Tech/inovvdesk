@@ -254,7 +254,7 @@ Base da feature: `c50661ed59526c1156bd881baa982d625a509c63`. O limite padrão da
 
 Cada par consecutivo também ultrapassa o limite, já descontados os caminhos repetidos (S1+S2 = 191.630, S2+S3 = 247.023, S3+S4 = 220.655, S4+S5 = 154.559 tokens). O corte proposto é após C9, C20, C27 e C42, com cinco lotes sequenciais. Cada passagem exige as provas do lote aprovadas e o diff dos commits disponíveis para o próximo executor.
 
-**Mecanismo pendente de escolha da INOVV.** Handoff pelos cinco lotes ou um executor para os 56 checks, aceitando compactação. Registrar a escolha aqui antes dos testes e da implementação.
+**Mecanismo escolhido pela INOVV em 01/12/2026.** Cinco lotes sequenciais. Cada executor entrega seu lote com as provas aprovadas antes de o próximo começar. A verificação independente considera os cinco lotes juntos.
 
 <details>
 <summary>Base de medição por grupo</summary>
