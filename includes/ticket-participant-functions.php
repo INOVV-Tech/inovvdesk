@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Ticket participant functions.
  *
@@ -83,12 +84,13 @@ function get_ticket_participant_users(int $ticket_id): array
     // them manually. This keeps the field aligned with the reports.
     if (function_exists('ticket_time_table_exists') && ticket_time_table_exists()) {
         try {
+            $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
             $time_contributors = db_fetch_all(
                 "SELECT DISTINCT u.id, u.first_name, u.last_name, u.email, u.role, u.is_active,
                         NULL AS created_at, 0 AS is_explicit_participant
                  FROM ticket_time_entries tte
                  JOIN users u ON u.id = tte.user_id
-                 WHERE tte.ticket_id = ?
+                 WHERE tte.ticket_id = ? AND $scope
                    AND u.role IN ('agent', 'admin')",
                 [$ticket_id]
             );
@@ -164,10 +166,11 @@ function get_ticket_participant_time_minutes(int $ticket_id, array $participant_
 
     try {
         $placeholders = implode(',', array_fill(0, count($participant_user_ids), '?'));
+        $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
         $rows = db_fetch_all(
             "SELECT user_id, SUM(duration_minutes) AS total_minutes
-             FROM ticket_time_entries
-             WHERE ticket_id = ? AND user_id IN ({$placeholders})
+             FROM ticket_time_entries tte
+             WHERE $scope AND ticket_id = ? AND user_id IN ({$placeholders})
              GROUP BY user_id",
             array_merge([$ticket_id], $participant_user_ids)
         );

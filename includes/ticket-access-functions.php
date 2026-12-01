@@ -49,7 +49,8 @@ function user_has_ticket_access($ticket_id, $user_id) {
  * Add explicit access to a ticket for a user
  */
 function add_ticket_access($ticket_id, $user_id, $created_by) {
-    if (!ticket_access_table_exists()) {
+    $ticket = get_ticket($ticket_id);
+    if (!$ticket || ($ticket['audience'] ?? 'support') !== 'support' || !ticket_access_table_exists()) {
         return false;
     }
     try {

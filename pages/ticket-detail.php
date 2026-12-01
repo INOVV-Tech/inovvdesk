@@ -26,7 +26,7 @@ $user = current_user();
 $can_view_edit_history = can_view_edit_history($user);
 
 // Check if ticket exists
-if (!$ticket) {
+if (!$ticket || (($ticket['audience'] ?? '') === 'project_internal' && !can_see_ticket($ticket, $user))) {
     flash(t('Ticket not found.'), 'error');
     redirect('tickets');
 }

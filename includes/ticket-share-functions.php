@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Ticket & Report Share Functions
  *
@@ -34,6 +35,10 @@ function get_ticket_share_url($token) {
  * Create a new share link for a ticket (revokes previous active shares)
  */
 function create_ticket_share($ticket_id, $created_by, $expires_at = null) {
+    $ticket = get_ticket($ticket_id);
+    if (!$ticket || ($ticket['audience'] ?? 'support') !== 'support') {
+        throw new RuntimeException('Ticket unavailable for public sharing.');
+    }
     $token = generate_ticket_share_token();
     $token_hash = hash_ticket_share_token($token);
 
@@ -80,7 +85,9 @@ function get_ticket_share_by_token($token) {
 
     $token_hash = hash_ticket_share_token($token);
     try {
-        return db_fetch_one("SELECT * FROM ticket_shares WHERE token_hash = ? LIMIT 1", [$token_hash]);
+        $scope = project_origin_scope_sql('tickets', 't', null);
+        return db_fetch_one("SELECT ts.* FROM ticket_shares ts JOIN tickets t ON t.id=ts.ticket_id
+            WHERE ts.token_hash=? AND $scope LIMIT 1", [$token_hash]);
     } catch (Exception $e) {
         return null;
     }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Ticket Query Helper Functions
  *
@@ -65,6 +66,7 @@ function ticket_tags_column_exists()
  */
 function build_ticket_visibility_filters_for_user(array $user, array $filters = []): array
 {
+    $filters['origin_reader'] = $user;
     $role = (string) ($user['role'] ?? '');
     $user_id = (int) ($user['id'] ?? 0);
 
@@ -165,7 +167,8 @@ function can_user_access_ticket_in_listing_scope(int $ticket_id, array $user, ar
  */
 function build_ticket_where_clause($filters, &$params)
 {
-    $sql = " WHERE 1=1";
+    $reader = $filters['origin_reader'] ?? $filters['current_user'] ?? project_origin_reader();
+    $sql = " WHERE " . project_origin_scope_sql('tickets', 't', $reader);
     $has_ticket_access = ticket_access_table_exists();
 
     if (!empty($filters['ticket_id'])) {
@@ -432,16 +435,17 @@ function build_ticket_where_clause($filters, &$params)
         $sql .= " AND t.assignee_id IN (SELECT id FROM users WHERE role IN ('agent', 'admin'))";
     }
 
+    $access_sql = '';
     // Agent scope filter
     if (!empty($filters['agent_id'])) {
         $agent_id = (int) $filters['agent_id'];
         if ($has_ticket_access) {
-            $sql .= " AND (t.assignee_id = ? OR t.user_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
+            $access_sql .= " AND (t.assignee_id = ? OR t.user_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
             $params[] = $agent_id;
             $params[] = $agent_id;
             $params[] = $agent_id;
         } else {
-            $sql .= " AND (t.assignee_id = ? OR t.user_id = ?)";
+            $access_sql .= " AND (t.assignee_id = ? OR t.user_id = ?)";
             $params[] = $agent_id;
             $params[] = $agent_id;
         }
@@ -453,7 +457,7 @@ function build_ticket_where_clause($filters, &$params)
         if ($current_user['role'] === 'agent' || $current_user['role'] === 'user') {
             switch ($filters['scope']) {
                 case 'assigned':
-                    $sql .= " AND t.assignee_id = ?";
+                    $access_sql .= " AND t.assignee_id = ?";
                     $params[] = $current_user['id'];
                     break;
                 case 'organization':
@@ -462,7 +466,7 @@ function build_ticket_where_clause($filters, &$params)
                     if (!empty($org_ids)) {
                         $placeholders = implode(',', array_fill(0, count($org_ids), '?'));
                         if ($has_ticket_access) {
-                            $sql .= " AND (t.organization_id IN ($placeholders) OR t.user_id = ? OR t.assignee_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
+                            $access_sql .= " AND (t.organization_id IN ($placeholders) OR t.user_id = ? OR t.assignee_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
                             foreach ($org_ids as $org_id) {
                                 $params[] = $org_id;
                             }
@@ -470,7 +474,7 @@ function build_ticket_where_clause($filters, &$params)
                             $params[] = $current_user['id'];
                             $params[] = $current_user['id'];
                         } else {
-                            $sql .= " AND (t.organization_id IN ($placeholders) OR t.user_id = ? OR t.assignee_id = ?)";
+                            $access_sql .= " AND (t.organization_id IN ($placeholders) OR t.user_id = ? OR t.assignee_id = ?)";
                             foreach ($org_ids as $org_id) {
                                 $params[] = $org_id;
                             }
@@ -480,12 +484,12 @@ function build_ticket_where_clause($filters, &$params)
                     } else {
                         // Fallback: Own tickets + Shared
                         if ($has_ticket_access) {
-                            $sql .= " AND (t.user_id = ? OR t.assignee_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
+                            $access_sql .= " AND (t.user_id = ? OR t.assignee_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
                             $params[] = $current_user['id'];
                             $params[] = $current_user['id'];
                             $params[] = $current_user['id'];
                         } else {
-                            $sql .= " AND (t.user_id = ? OR t.assignee_id = ?)";
+                            $access_sql .= " AND (t.user_id = ? OR t.assignee_id = ?)";
                             $params[] = $current_user['id'];
                             $params[] = $current_user['id'];
                         }
@@ -494,12 +498,12 @@ function build_ticket_where_clause($filters, &$params)
                 case 'own':
                     // Explicit self-only scope
                     if ($has_ticket_access) {
-                        $sql .= " AND (t.user_id = ? OR t.assignee_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
+                        $access_sql .= " AND (t.user_id = ? OR t.assignee_id = ? OR EXISTS (SELECT 1 FROM ticket_access ta WHERE ta.ticket_id = t.id AND ta.user_id = ?))";
                         $params[] = $current_user['id'];
                         $params[] = $current_user['id'];
                         $params[] = $current_user['id'];
                     } else {
-                        $sql .= " AND (t.user_id = ? OR t.assignee_id = ?)";
+                        $access_sql .= " AND (t.user_id = ? OR t.assignee_id = ?)";
                         $params[] = $current_user['id'];
                         $params[] = $current_user['id'];
                     }
@@ -508,5 +512,8 @@ function build_ticket_where_clause($filters, &$params)
         }
     }
 
-    return $sql;
+    if ($access_sql !== '' && !empty($filters['origin_reader']) && project_origin_schema_available('tickets')) {
+        return $sql . " AND (t.audience='project_internal' OR (1=1" . $access_sql . '))';
+    }
+    return $sql . $access_sql;
 }

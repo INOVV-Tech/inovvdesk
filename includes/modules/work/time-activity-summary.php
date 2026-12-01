@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../projects/project-origin.php';
 /**
  * Exact worked-time read models for Work and Reports.
  *
@@ -113,6 +114,7 @@ function time_activity_user_totals(int $user_id, array $period): array
         $user_id,
     ];
     $tenant_filter = time_activity_tenant_filter('tickets', 't', $params);
+    $tenant_filter .= " AND " . project_time_scope_sql('tte', 't', project_origin_reader());
 
     $row = db_fetch_one("
         SELECT
@@ -144,6 +146,7 @@ function time_activity_user_entries(int $user_id, array $period, ?int $limit = 8
     $duration_sql = time_activity_duration_sql();
     $params = [$user_id, $period['start'], $period['end']];
     $tenant_filter = time_activity_tenant_filter('tickets', 't', $params);
+    $tenant_filter .= " AND " . project_time_scope_sql('tte', 't', project_origin_reader());
     $limit_clause = '';
     if ($limit !== null) {
         $limit_clause = ' LIMIT ' . max(1, min(200, (int) $limit));
@@ -206,6 +209,7 @@ function time_activity_ticket_visibility_where(array $user, array &$params): str
         }
     }
 
+    $where .= ' AND ' . project_time_scope_sql('tte', 't', $user);
     $where .= time_activity_tenant_filter('tickets', 't', $params);
     return $where;
 }

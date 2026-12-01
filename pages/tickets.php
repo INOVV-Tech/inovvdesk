@@ -40,6 +40,7 @@ if ($ticket_filter_state['ticket_view_should_persist']) {
     setcookie('foxdesk_ticket_view', $ticket_view, ['expires' => time() + 365 * 86400, 'path' => '/', 'samesite' => 'Lax']);
 }
 
+$filters['origin_reader'] = $user;
 // VISIBILITY CONTROL
 if (!is_admin()) {
     $permissions = get_user_permissions($user['id']) ?? [];
@@ -150,11 +151,12 @@ if ($show_time && !empty($tickets)) {
     }, $tickets);
     $placeholders = implode(',', array_fill(0, count($ticket_ids), '?'));
 
+    $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
     $dur = sql_timer_duration_minutes();
     $rows = db_fetch_all(
         "SELECT ticket_id, SUM({$dur}) as total_minutes
-         FROM ticket_time_entries
-         WHERE ticket_id IN ($placeholders)
+         FROM ticket_time_entries tte
+         WHERE $scope AND ticket_id IN ($placeholders)
          GROUP BY ticket_id",
         $ticket_ids
     );
@@ -168,7 +170,7 @@ if ($show_time && !empty($tickets)) {
                     " . sql_timer_duration_minutes('tte.') . " as elapsed_minutes
              FROM ticket_time_entries tte
              LEFT JOIN users u ON tte.user_id = u.id
-             WHERE tte.ticket_id IN ($placeholders) AND tte.ended_at IS NULL
+             WHERE $scope AND tte.ticket_id IN ($placeholders) AND tte.ended_at IS NULL
              ORDER BY tte.started_at ASC",
             $ticket_ids
         );

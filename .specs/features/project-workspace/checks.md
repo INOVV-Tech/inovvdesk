@@ -118,23 +118,37 @@ Concluída no lote S2.
 **C21** - Dado um ticket de apontamento interno no banco de teste, cliente da empresa e agente fora da frente recebem zero dados desse ticket em detalhe, listagem, busca, compartilhamento (emissão e consulta por link), relatórios e notificações. Quem tem acesso à origem consegue consultá-lo e o ticket comum de controle continua acessível aos leitores originais (AC 13).
 Proof: `npm run e2e -- --grep "@pw021-ticket-interno"`
 
+Concluída no lote S3.
+
 **C22** - Com 5 minutos avulsos visíveis e 10 e 20 minutos internos de dois cartões no mesmo ticket, o resumo do ticket apresenta 35 minutos à equipe com todos os acessos e 5 ao cliente autorizado a ver o resumo. O histórico de suporte visível continua disponível (AC 21, 34).
 Proof: `npm run e2e -- --grep "@pw022-ticket-suporte"`
+
+Concluída no lote S3.
 
 **C23** - Com 5 minutos avulsos visíveis, 25 de Back-end e 35 de Implantação, um leitor interno que perde Back-end passa de 65 para 40 no relatório do período. Linhas, indicadores, gráficos e totais usam exatamente os lançamentos autorizados na consulta seguinte (AC 35).
 Proof: `npm run e2e -- --grep "@pw023-linhas-relatorio"`
 
+Concluída no lote S3.
+
 **C24** - Para a mesma amostra, relatório público por link apresenta apenas a linha avulsa de 5 minutos. Conferir valores de linhas, indicadores, séries dos gráficos e totais no conteúdo servido (AC 34–35).
 Proof: `npm run e2e -- --grep "@pw024-relatorio-publico"`
+
+Concluída no lote S3.
 
 **C25** - Na exportação CSV existente, o mesmo leitor passa de 65 para 40 minutos após perder Back-end. Os arquivos detalhado e de apontamentos passam de três linhas a duas e a exportação agrupada apresenta o total autorizado. O cliente conserva a política de acesso existente à exportação (AC 35).
 Proof: `npm run e2e -- --grep "@pw025-exportacao"`
 
+Concluída no lote S3.
+
 **C26** - O envio agendado a um destinatário externo autorizado aos 5 minutos avulsos resume apenas esses 5 e seu link público mostra 5. Um snapshot anterior que incluía as frentes não pode acrescentar os 25 ou 35 ao conteúdo externo. Conferir os dados do snapshot gerado e a mensagem efetivamente capturada em transporte local (AC 35).
 Proof: `npm run e2e -- --grep "@pw026-agendado"`
 
+Concluída no lote S3.
+
 **C27** - Desabilitar o piloto conserva a consulta histórica pela equipe autorizada e mantém a mesma projeção permitida para cada leitor. Repetir a amostra antes/depois em ticket interno, relatório interno, link público, exportação e envio agendado, incluindo a revogação de uma frente (Impact, liberação 2, AC 13, 35).
 Proof: `npm run e2e -- --grep "@pw027-desativado"`
+
+Concluída no lote S3.
 
 ### S4 · Vincular ticket e apontar horas no cartão
 
@@ -304,6 +318,10 @@ Cada par consecutivo também ultrapassa o limite, já descontados os caminhos re
 - A INOVV manteve os critérios e a sequência. A carteira abre na lista ativa e oferece acesso aos arquivados. O detalhe das tarefas do piloto abre em Trabalho e devolve o foco ao item.
 - Na prova C19, o seletor de tipo do campo foi substituído pelo rótulo acessível porque o calendário instalado muda o tipo do controle. A prova exige que o campo de prazo esteja visível e vazio na sexta tarefa. No PowerShell, o executável Node do Playwright aceita o seletor agrupado sem o `cmd.exe` interpretar a barra vertical.
 - O teste suplementar `tests/work-queues-test.php` falha na asserção de enriquecimento de minutos da fila de cliente. O mesmo comando sobre uma cópia de `c50661e` apresentou a mesma falha. A fila e o teste permanecem idênticos à base.
+
+- S3 concluiu C21–C27. Os sete seletores passaram com sessões distintas sobre MariaDB. O cliente leu 5 minutos no ticket, no relatório público e no e-mail capturado. A equipe passou de 65 para 40 minutos após a revogação. O comportamento persistiu com o piloto desativado.
+- S4 começa em C28. As tabelas `tickets` e `ticket_time_entries` já recebem `audience`, `project_card_id`, `project_id` e `front_id_at_entry`. Na primeira inserção de um ticket ou lançamento interno, gravar `project_internal` e os três IDs correspondentes, admitindo frente nula. O ticket comum e seus registros avulsos continuam com `support`. Para períodos internos, `started_at` representa a data trabalhada. O vínculo ativo, as confirmações idempotentes e as escritas pertencem a S4.
+- Nenhuma decisão funcional mudou. O e-mail programado recalcula sua projeção externa ao enviar e o snapshot do cron usa essa mesma audiência. Os modos CSV detalhado, apontamentos e resumo voltaram a selecionar as próprias colunas. O contrato de filas registrado em S2 voltou a passar e C22 também confere o total real da fila por leitor.
 
 <details>
 <summary>Base de medição por grupo</summary>

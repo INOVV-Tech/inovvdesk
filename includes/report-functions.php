@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Report Generation Functions
  *
@@ -349,6 +350,8 @@ function get_report_time_entries($template) {
         $template['date_from'],
         $template['date_to']
     ];
+
+    $sql .= ' AND ' . project_time_scope_sql('te', 't', null);
 
     if (!empty($template['tags']) && $has_ticket_tags) {
         $raw_tags = is_array($template['tags']) ? $template['tags'] : preg_split('/\s*,\s*/', trim((string) $template['tags']));
@@ -890,6 +893,7 @@ function send_scheduled_report_email(array $report, string $date_from, string $d
     $emails = array_filter(array_map('trim', explode(',', $recipients_str)));
     if (empty($emails)) return;
 
+    require_once __DIR__ . '/mailer.php';
     $app_name = function_exists('mailer_brand_name') ? mailer_brand_name() : 'Inovv Helpdesk';
     $app_url = function_exists('get_app_url') ? get_app_url() : '';
     $org_name = $report['organization_name'] ?? 'Cliente';
@@ -902,39 +906,34 @@ function send_scheduled_report_email(array $report, string $date_from, string $d
     }
     $report_link = $app_url . '/index.php?page=report-public&token=' . urlencode((string) $token);
 
-    // Fetch latest snapshot KPIs
+    // Old snapshots predate audience filtering. Recompute the public projection for this delivery.
     $kpi_html = '';
-    try {
-        $snapshot = db_fetch_one(
-            "SELECT kpi_data FROM report_snapshots WHERE report_template_id = ? ORDER BY id DESC LIMIT 1",
-            [$report['id']]
-        );
-        if ($snapshot && !empty($snapshot['kpi_data'])) {
-            $kpis = json_decode($snapshot['kpi_data'], true);
-            if ($kpis) {
-                $total_hours = round(($kpis['total_minutes'] ?? 0) / 60, 1);
-                $total_tasks = $kpis['total_tasks'] ?? 0;
-                $team_size = $kpis['team_members'] ?? 0;
-                $kpi_html = "
-                    <table style='width:100%;border-collapse:collapse;margin:16px 0;'>
-                        <tr>
-                            <td style='padding:12px;text-align:center;background:#f3f4f6;border-radius:8px 0 0 8px;'>
-                                <div style='font-size:24px;font-weight:bold;color:#1f2937;'>{$total_hours}h</div>
-                                <div style='font-size:12px;color:#6b7280;'>Total de horas</div>
-                            </td>
-                            <td style='padding:12px;text-align:center;background:#f3f4f6;'>
-                                <div style='font-size:24px;font-weight:bold;color:#1f2937;'>{$total_tasks}</div>
-                                <div style='font-size:12px;color:#6b7280;'>Tarefas</div>
-                            </td>
-                            <td style='padding:12px;text-align:center;background:#f3f4f6;border-radius:0 8px 8px 0;'>
-                                <div style='font-size:24px;font-weight:bold;color:#1f2937;'>{$team_size}</div>
-                                <div style='font-size:12px;color:#6b7280;'>Membros da equipe</div>
-                            </td>
-                        </tr>
-                    </table>";
-            }
-        }
-    } catch (Throwable $e) { /* ignore */ }
+    $template = get_report_template((int) $report['id']);
+    if ($template) {
+        $template['date_from'] = $date_from;
+        $template['date_to'] = $date_to;
+        $kpis = calculate_report_kpis(get_report_time_entries($template), $template);
+        $duration = format_duration_minutes($kpis['total_minutes']);
+        $total_tasks = $kpis['total_tasks'];
+        $team_size = $kpis['team_member_count'];
+        $kpi_html = "
+            <table style='width:100%;border-collapse:collapse;margin:16px 0;'>
+                <tr>
+                    <td style='padding:12px;text-align:center;background:#f3f4f6;border-radius:8px 0 0 8px;'>
+                        <div style='font-size:24px;font-weight:bold;color:#1f2937;'>{$duration}</div>
+                        <div style='font-size:12px;color:#6b7280;'>Total de horas</div>
+                    </td>
+                    <td style='padding:12px;text-align:center;background:#f3f4f6;'>
+                        <div style='font-size:24px;font-weight:bold;color:#1f2937;'>{$total_tasks}</div>
+                        <div style='font-size:12px;color:#6b7280;'>Tarefas</div>
+                    </td>
+                    <td style='padding:12px;text-align:center;background:#f3f4f6;border-radius:0 8px 8px 0;'>
+                        <div style='font-size:24px;font-weight:bold;color:#1f2937;'>{$team_size}</div>
+                        <div style='font-size:12px;color:#6b7280;'>Membros da equipe</div>
+                    </td>
+                </tr>
+            </table>";
+    }
 
     $from_formatted = date('d/m/Y', strtotime($date_from));
     $to_formatted = date('d/m/Y', strtotime($date_to));

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Dashboard Functions
  * Handles data aggregation and logic for the dashboard view.
@@ -118,6 +119,7 @@ function get_dashboard_data($user, $tags = [])
     $closed_lookup = array_flip($closed_ids);
 
     [$scope_where, $scope_params] = dashboard_ticket_scope_for_user($user, 't');
+    $scope_where = '(' . $scope_where . ') AND ' . project_origin_scope_sql('tickets', 't', $user);
 
     $week_start = date('Y-m-d 00:00:00', strtotime('monday this week'));
     $week_end = date('Y-m-d 23:59:59', strtotime('sunday this week'));
@@ -244,13 +246,14 @@ function get_dashboard_data($user, $tags = [])
 
     if (function_exists('ticket_time_table_exists') && ticket_time_table_exists() && $is_staff) {
         $dur = function_exists('sql_timer_duration_minutes') ? sql_timer_duration_minutes() : 'duration_minutes';
+        $time_scope = project_time_scope_sql('tte', 't', $user);
         $my_time = db_fetch_one("
             SELECT
                 SUM(CASE WHEN DATE(started_at) = CURDATE() THEN ({$dur}) ELSE 0 END) as today,
                 SUM(CASE WHEN started_at >= ? AND started_at <= ? THEN ({$dur}) ELSE 0 END) as week,
                 SUM(CASE WHEN started_at >= ? AND started_at <= ? THEN ({$dur}) ELSE 0 END) as month
-            FROM ticket_time_entries
-            WHERE user_id = ?
+            FROM ticket_time_entries tte JOIN tickets t ON t.id=tte.ticket_id
+            WHERE tte.user_id = ? AND $time_scope
         ", [$week_start, $week_end, $month_start, $month_end, $user['id']]);
 
         $my_time_today = (int) ($my_time['today'] ?? 0);

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../projects/project-origin.php';
 /**
  * Billing review helpers.
  *
@@ -288,6 +289,7 @@ function billing_review_payload(array $filters, array $user, int $limit = 100, i
             LEFT JOIN organizations o ON t.organization_id = o.id
             LEFT JOIN users u ON tte.user_id = u.id
             WHERE 1 = 1";
+    $sql .= " AND " . project_time_scope_sql('tte', 't', project_origin_reader());
     $params = [];
     if (function_exists('tenant_sql_filter')) {
         $sql .= tenant_sql_filter('tickets', 't', $params);

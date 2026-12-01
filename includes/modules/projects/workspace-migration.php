@@ -12,8 +12,15 @@ function project_workspace_migrate(PDO $pdo): void
         'project_lists' => ['is_done' => 'TINYINT(1) NOT NULL DEFAULT 0'],
         'project_cards' => ['front_id' => 'INT NULL', 'delivery_id' => 'INT NULL'],
     ];
+    $origin = [
+        'project_card_id' => 'INT NULL',
+        'project_id' => 'INT NULL',
+        'front_id_at_entry' => 'INT NULL',
+        'audience' => "ENUM('support','project_internal') NOT NULL DEFAULT 'support'",
+    ];
+    $columns['tickets'] = $columns['ticket_time_entries'] = $origin;
     $known = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('project_boards','project_board_members','project_lists','project_cards')")
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('project_boards','project_board_members','project_lists','project_cards','tickets','ticket_time_entries')")
         ->fetchAll(PDO::FETCH_GROUP | PDO::FETCH_COLUMN);
     foreach ($columns as $table => $fields) {
         foreach ($fields as $field => $definition) {

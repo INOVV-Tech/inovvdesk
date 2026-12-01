@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../projects/project-origin.php';
 /**
  * Work queues.
  *
@@ -66,11 +67,8 @@ function work_queue_filters(string $queue_key, array $user, int $limit = 8): arr
 
     switch ($queue_key) {
         case 'mine':
-            if (($user['role'] ?? '') === 'user') {
-                $filters['viewer_user_id'] = (int) ($user['id'] ?? 0);
-            } else {
-                $filters['assigned_to'] = (int) ($user['id'] ?? 0);
-            }
+            $assignment_filter = ($user['role'] ?? '') === 'user' ? 'viewer_user_id' : 'assigned_to';
+            $filters[$assignment_filter] = (int) ($user['id'] ?? 0);
             $filters['status_group_not'] = ['done', 'archived'];
             break;
 
@@ -112,10 +110,10 @@ function work_queue_items(string $queue_key, array $user, int $limit = 8): array
     $items = get_tickets(work_queue_filters($queue_key, $user, $limit));
 
     $scope_user_id = (($user['role'] ?? '') !== 'user' && $queue_key === 'mine') ? (int) ($user['id'] ?? 0) : 0;
-    return work_queue_attach_worked_minutes($items, $scope_user_id);
+    return work_queue_attach_worked_minutes($items, $scope_user_id, $user);
 }
 
-function work_queue_ticket_minutes_map(array $ticket_ids, int $user_id = 0): array
+function work_queue_ticket_minutes_map(array $ticket_ids, int $user_id = 0, ?array $reader = null): array
 {
     $ticket_ids = array_values(array_unique(array_filter(array_map('intval', $ticket_ids))));
     if (empty($ticket_ids) || !function_exists('ticket_time_table_exists') || !ticket_time_table_exists()) {
@@ -137,11 +135,12 @@ function work_queue_ticket_minutes_map(array $ticket_ids, int $user_id = 0): arr
         ? time_activity_tenant_filter('tickets', 't', $params)
         : '';
 
+    $scope = project_time_scope_sql('tte', 't', $reader ?? project_origin_reader());
     $rows = db_fetch_all("
         SELECT tte.ticket_id, SUM({$duration_sql}) AS worked_minutes
         FROM ticket_time_entries tte
         JOIN tickets t ON t.id = tte.ticket_id
-        WHERE tte.ticket_id IN ({$placeholders})
+        WHERE tte.ticket_id IN ({$placeholders}) AND $scope
           {$user_clause}
           {$tenant_filter}
         GROUP BY tte.ticket_id
@@ -155,14 +154,14 @@ function work_queue_ticket_minutes_map(array $ticket_ids, int $user_id = 0): arr
     return $map;
 }
 
-function work_queue_attach_worked_minutes(array $items, int $user_id = 0): array
+function work_queue_attach_worked_minutes(array $items, int $user_id = 0, ?array $reader = null): array
 {
     $ticket_ids = [];
     foreach ($items as $item) {
         $ticket_ids[] = (int) ($item['id'] ?? 0);
     }
 
-    $minutes = work_queue_ticket_minutes_map($ticket_ids, $user_id);
+    $minutes = work_queue_ticket_minutes_map($ticket_ids, $user_id, $reader);
     foreach ($items as &$item) {
         $ticket_id = (int) ($item['id'] ?? 0);
         $item['worked_minutes'] = (int) ($minutes[$ticket_id] ?? 0);

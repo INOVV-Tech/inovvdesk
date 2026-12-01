@@ -120,12 +120,13 @@ function api_get_active_timer() {
         api_success(['active' => false]);
     }
 
+    $scope = project_time_scope_sql('tte', 't', project_origin_reader());
     // Find active timer for this user
     $active = db_fetch_one("
         SELECT tte.id, tte.ticket_id, tte.started_at, tte.paused_at, tte.paused_seconds, t.title as ticket_title
         FROM ticket_time_entries tte
         LEFT JOIN tickets t ON tte.ticket_id = t.id
-        WHERE tte.user_id = ? AND tte.ended_at IS NULL
+        WHERE tte.user_id = ? AND tte.ended_at IS NULL AND $scope
         ORDER BY tte.started_at DESC
         LIMIT 1
     ", [$user['id']]);

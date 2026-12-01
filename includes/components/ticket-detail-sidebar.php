@@ -374,7 +374,7 @@ if (is_agent()) {
         </details>
     <?php endif; ?>
 
-    <?php if (is_agent()): ?>
+    <?php if (is_agent() && ($ticket['audience'] ?? 'support') === 'support'): ?>
         <details class="card ticket-side-section">
             <summary class="ticket-side-section__summary">
                 <span class="ticket-side-section__title">
@@ -465,6 +465,8 @@ if (is_agent()) {
             </div>
         </details>
 
+    <?php endif; ?>
+    <?php if (is_agent()): ?>
         <details class="card ticket-side-section">
             <summary class="ticket-side-section__summary">
                 <span class="ticket-side-section__title">

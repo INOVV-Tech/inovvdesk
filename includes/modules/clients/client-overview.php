@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../projects/project-origin.php';
 /**
  * Client overview service.
  *
@@ -30,8 +31,9 @@ function client_overview_ticket_counts(int $organization_id): array
         return $counts;
     }
 
+    $scope = project_origin_scope_sql('tickets', 't', project_origin_reader());
     $rows = db_fetch_all(
-        "SELECT id, status_id, is_archived FROM tickets WHERE organization_id = ?",
+        "SELECT id, status_id, is_archived FROM tickets t WHERE organization_id = ? AND $scope",
         [$organization_id]
     );
 
@@ -55,6 +57,7 @@ function client_overview_ticket_counts(int $organization_id): array
 
 function client_overview_recent_tickets(int $organization_id, string $view = 'open', int $limit = 8): array
 {
+    $scope = project_origin_scope_sql('tickets', 't', project_origin_reader());
     $view = ticket_list_view_normalize($view, true);
     $rows = db_fetch_all(
         "SELECT t.id, t.hash, t.title, t.status_id, t.is_archived, t.updated_at, t.created_at,
@@ -63,7 +66,7 @@ function client_overview_recent_tickets(int $organization_id, string $view = 'op
          FROM tickets t
          LEFT JOIN statuses s ON t.status_id = s.id
          LEFT JOIN users a ON t.assignee_id = a.id
-         WHERE t.organization_id = ?
+         WHERE t.organization_id = ? AND $scope
          ORDER BY t.updated_at DESC, t.created_at DESC
          LIMIT 80",
         [$organization_id]
@@ -123,6 +126,7 @@ function client_overview_time_summary(int $organization_id): array
         return $empty;
     }
 
+    $scope = project_time_scope_sql('tte', 't', project_origin_reader());
     [$start, $end] = client_overview_month_bounds();
     $dur = sql_timer_duration_minutes('tte.');
     $row = db_fetch_one(
@@ -133,7 +137,7 @@ function client_overview_time_summary(int $organization_id): array
          FROM ticket_time_entries tte
          JOIN tickets t ON tte.ticket_id = t.id
          LEFT JOIN organizations o ON t.organization_id = o.id
-         WHERE t.organization_id = ?
+         WHERE t.organization_id = ? AND $scope
            AND tte.started_at >= ?
            AND tte.started_at < ?",
         [$organization_id, $start, $end]

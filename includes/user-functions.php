@@ -528,6 +528,11 @@ function can_see_ticket($ticket, $user = null)
     if (!$user)
         return false;
 
+    if (($ticket['audience'] ?? '') === 'project_internal') {
+        return project_can_read_front(project_board_get((int) $ticket['project_id']) ?: [],
+            (int) $ticket['front_id_at_entry'], $user);
+    }
+
     // Admin sees everything
     if ($user['role'] === 'admin')
         return true;

@@ -87,9 +87,14 @@ if ($is_protected_attachment) {
     }
 }
 
+$private_inline = false;
 if (!$is_protected_attachment && !image_proxy_is_public_upload($upload_dir . '/' . $requested, $requested)) {
-    http_response_code(403);
-    exit;
+    $reader = function_exists('project_origin_reader') ? project_origin_reader() : null;
+    if (!$reader || !image_proxy_is_public_upload($upload_dir . '/' . $requested, $requested, $reader)) {
+        http_response_code(403);
+        exit;
+    }
+    $private_inline = true;
 }
 
 $allowed = [
@@ -108,7 +113,7 @@ if (!is_string($mime) || !in_array($mime, $allowed, true)) {
 header('Content-Type: ' . $mime);
 header('Content-Length: ' . filesize($real_path));
 $cache = $is_protected_attachment ? 'private, max-age=3600' : 'public, max-age=31536000, immutable';
-if (!empty($attachment['project_card_id']) || !empty($attachment['project_document_id'])) {
+if ($private_inline || !empty($attachment['project_card_id']) || !empty($attachment['project_document_id'])) {
     $cache = 'private, no-store';
 }
 header('Cache-Control: ' . $cache);
@@ -117,7 +122,7 @@ header('X-Content-Type-Options: nosniff');
 readfile($real_path);
 exit;
 
-function image_proxy_is_public_upload(string $stored_path, string $relative_path): bool
+function image_proxy_is_public_upload(string $stored_path, string $relative_path, ?array $reader = null): bool
 {
     if (str_starts_with($relative_path, 'public/')) {
         return true;
@@ -161,14 +166,15 @@ function image_proxy_is_public_upload(string $stored_path, string $relative_path
     ];
 
     try {
-        if (db_fetch_one("SELECT id FROM comments WHERE content LIKE ? OR content LIKE ? LIMIT 1", $legacy_patterns)) {
+        $scope = project_origin_scope_sql('tickets', 't', $reader);
+        if (db_fetch_one("SELECT c.id FROM comments c JOIN tickets t ON t.id=c.ticket_id WHERE $scope AND (c.content LIKE ? OR c.content LIKE ?) LIMIT 1", $legacy_patterns)) {
             return true;
         }
     } catch (Throwable $e) {
     }
 
     try {
-        return (bool) db_fetch_one("SELECT id FROM tickets WHERE description LIKE ? OR description LIKE ? LIMIT 1", $legacy_patterns);
+        return (bool) db_fetch_one("SELECT t.id FROM tickets t WHERE $scope AND (t.description LIKE ? OR t.description LIKE ?) LIMIT 1", $legacy_patterns);
     } catch (Throwable $e) {
         return false;
     }

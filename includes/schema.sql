@@ -130,6 +130,10 @@ CREATE TABLE IF NOT EXISTS ticket_types (
 -- Tickets table
 CREATE TABLE IF NOT EXISTS tickets (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    project_card_id INT NULL,
+    project_id INT NULL,
+    front_id_at_entry INT NULL,
+    audience ENUM('support','project_internal') NOT NULL DEFAULT 'support',
     hash VARCHAR(16) NOT NULL,
     title VARCHAR(255) NOT NULL,
     description TEXT,
@@ -188,6 +192,10 @@ CREATE TABLE IF NOT EXISTS comments (
 -- Ticket time tracking entries
 CREATE TABLE IF NOT EXISTS ticket_time_entries (
     id INT AUTO_INCREMENT PRIMARY KEY,
+    project_card_id INT NULL,
+    project_id INT NULL,
+    front_id_at_entry INT NULL,
+    audience ENUM('support','project_internal') NOT NULL DEFAULT 'support',
     ticket_id INT NOT NULL,
     user_id INT NOT NULL,
     comment_id INT,

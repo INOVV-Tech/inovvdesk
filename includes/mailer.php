@@ -84,6 +84,18 @@ function mailer_brand_name(?array $settings = null): string
  */
 function send_ticket_notification_email($to, $subject, $body, array $payload = [], $force_delivery = false)
 {
+    if (!empty($payload['ticket_id'])) {
+        $ticket = get_ticket((int) $payload['ticket_id']);
+        if (!$ticket) {
+            return false;
+        }
+        if (($ticket['audience'] ?? 'support') !== 'support') {
+            $recipient = db_fetch_one('SELECT * FROM users WHERE email=? AND is_active=1', [$to]);
+            if (!$recipient || !can_see_ticket($ticket, $recipient)) {
+                return false;
+            }
+        }
+    }
     mailer_load_email_renderer();
     if (function_exists('foxdesk_email_normalize_subject')) {
         $subject = foxdesk_email_normalize_subject($subject);
@@ -469,6 +481,7 @@ function send_status_change_notification($ticket, $old_status, $new_status, $com
     }
 
     return send_ticket_notification_email($user['email'], $subject, $body, [
+        'ticket_id' => $ticket['id'],
         'eyebrow' => 'Status atualizado',
         'title' => (string) ($ticket['title'] ?? $subject),
         'cta_label' => 'Ver ticket',
@@ -632,6 +645,7 @@ function send_new_comment_notification($ticket, $comment, $commenter, $comment_i
         $body = str_replace(array_keys($replacements), array_values($replacements), $body);
 
         if (send_ticket_notification_email($recipient['email'], $subject, $body, [
+            'ticket_id' => $ticket['id'],
             'eyebrow' => 'Novo comentário',
             'title' => (string) ($ticket['title'] ?? $subject),
             'cta_label' => 'Ver comentário',
@@ -735,6 +749,7 @@ function send_new_ticket_notification($ticket)
         }
 
         if (!send_ticket_notification_email($admin['email'], $subject, $body, [
+            'ticket_id' => $ticket['id'],
             'eyebrow' => 'Novo ticket',
             'title' => (string) ($ticket['title'] ?? $subject),
             'cta_label' => 'Abrir ticket',
@@ -1258,6 +1273,7 @@ function send_ticket_confirmation_to_user($ticket)
     }
 
     return send_ticket_notification_email($user['email'], $subject, $body, [
+        'ticket_id' => $ticket['id'],
         'eyebrow' => 'Ticket recebido',
         'title' => (string) ($ticket['title'] ?? $subject),
         'cta_label' => 'Abrir ticket',
@@ -1307,6 +1323,7 @@ function send_ticket_assignment_notification($ticket, $assigned_agent, $assigner
     $body = str_replace(array_keys($placeholders), array_values($placeholders), $template['body']);
 
     return send_ticket_notification_email($assigned_agent['email'], $subject, $body, [
+        'ticket_id' => $ticket['id'],
         'eyebrow' => 'Atribuído a você',
         'title' => (string) ($ticket['title'] ?? $subject),
         'cta_label' => 'Abrir ticket',
@@ -1426,6 +1443,7 @@ function send_due_date_reminder($ticket, $is_overdue = false)
     $body .= $i18n['label_view_ticket'] . ': ' . $ticket_url . "\n";
 
     send_ticket_notification_email($assigned_user['email'], $subject, $body, [
+        'ticket_id' => $ticket['id'],
         'eyebrow' => $is_overdue ? 'Ticket atrasado' : 'Prazo próximo',
         'title' => (string) ($ticket['title'] ?? $subject),
         'cta_label' => 'Abrir ticket',
@@ -1495,6 +1513,7 @@ function send_long_timer_alert($user, $time_entry, $ticket)
     }
 
     return send_ticket_notification_email($user['email'], $subject, $body, [
+        'ticket_id' => $ticket['id'],
         'eyebrow' => 'Lembrete do cronômetro',
         'title' => (string) ($ticket['title'] ?? $subject),
         'cta_label' => 'Abrir ticket',

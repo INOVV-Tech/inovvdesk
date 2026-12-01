@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Ticket CRUD Functions
  *
@@ -968,11 +969,12 @@ function get_ticket_timeline($ticket_id, $include_internal = false) {
 
     // 4. Completed time entries
     if (function_exists('ticket_time_table_exists') && ticket_time_table_exists()) {
+        $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
         $time_entries = db_fetch_all("
             SELECT tte.*, u.first_name, u.last_name
             FROM ticket_time_entries tte
             LEFT JOIN users u ON tte.user_id = u.id
-            WHERE tte.ticket_id = ? AND tte.ended_at IS NOT NULL
+            WHERE tte.ticket_id = ? AND tte.ended_at IS NOT NULL AND $scope
             ORDER BY tte.ended_at ASC
         ", [$ticket_id]);
 

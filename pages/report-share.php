@@ -61,6 +61,7 @@ $sql = "SELECT tte.*, t.title as ticket_title
         FROM ticket_time_entries tte
         JOIN tickets t ON tte.ticket_id = t.id
         WHERE t.organization_id = ?";
+$sql .= ' AND ' . project_time_scope_sql('tte', 't', null);
 $params = [$organization['id']];
 if ($range_start && $range_end) {
     $sql .= " AND tte.started_at >= ? AND tte.started_at <= ?";

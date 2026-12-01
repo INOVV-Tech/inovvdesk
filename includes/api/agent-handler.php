@@ -101,7 +101,7 @@ function api_agent_resolve_ticket(array $source, array $user, string $hash_key, 
         api_error('Provide "' . $hash_key . '" or "' . $id_key . '"', 422);
     }
 
-    if (!$ticket) {
+    if (!$ticket || (($ticket['audience'] ?? '') === 'project_internal' && !can_see_ticket($ticket, $user))) {
         api_error('Ticket not found', 404);
     }
 

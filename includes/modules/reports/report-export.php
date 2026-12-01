@@ -8,6 +8,9 @@ function report_export_csv_if_requested(array $request, string $tab, array $entr
     $export_tab = report_filter_normalize_tab($tab);
     $legacy_tab = $export_tab === 'billing' ? 'detailed' : ($export_tab === 'time' ? 'summary' : $export_tab);
 
+    if (in_array($request['tab'] ?? '', ['detailed', 'worklog', 'summary'], true)) {
+        $legacy_tab = $request['tab'];
+    }
     if (($request['export'] ?? '') !== 'csv' || !in_array($legacy_tab, ['detailed', 'worklog', 'summary'], true)) {
         return;
     }

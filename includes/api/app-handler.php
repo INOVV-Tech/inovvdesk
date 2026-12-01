@@ -52,7 +52,7 @@ function api_app_resolve_ticket(array $source, array $user)
         api_error('Provide ticket hash or id.', 422);
     }
 
-    if (!$ticket) {
+    if (!$ticket || (($ticket['audience'] ?? '') === 'project_internal' && !can_see_ticket($ticket, $user))) {
         api_error('Ticket not found.', 404);
     }
     if (!can_see_ticket($ticket, $user)) {

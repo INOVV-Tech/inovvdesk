@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/modules/projects/project-origin.php';
 /**
  * Ticket Time Tracking Functions
  *
@@ -375,10 +376,11 @@ function get_ticket_time_entries($ticket_id) {
         return [];
     }
     try {
+        $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
         return db_fetch_all("SELECT tte.*, u.first_name, u.last_name, u.email
                              FROM ticket_time_entries tte
                              LEFT JOIN users u ON tte.user_id = u.id
-                             WHERE tte.ticket_id = ?
+                             WHERE tte.ticket_id = ? AND $scope
                              ORDER BY tte.started_at DESC", [$ticket_id]);
     } catch (Exception $e) {
         return [];
@@ -520,8 +522,9 @@ function get_ticket_time_total($ticket_id) {
     }
     try {
         $dur = sql_timer_duration_minutes();
+        $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
         $row = db_fetch_one(
-            "SELECT SUM({$dur}) as total FROM ticket_time_entries WHERE ticket_id = ?",
+            "SELECT SUM({$dur}) as total FROM ticket_time_entries tte WHERE ticket_id = ? AND $scope",
             [$ticket_id]
         );
         return (int)($row['total'] ?? 0);
@@ -612,10 +615,11 @@ function get_user_all_active_timers($user_id) {
         return [];
     }
     try {
+        $scope = project_time_scope_sql('tte', 't', project_origin_reader());
         return db_fetch_all("SELECT tte.*, t.title as ticket_title, t.id as ticket_id, t.hash as ticket_hash
                              FROM ticket_time_entries tte
                              LEFT JOIN tickets t ON tte.ticket_id = t.id
-                             WHERE tte.user_id = ? AND tte.ended_at IS NULL
+                             WHERE tte.user_id = ? AND tte.ended_at IS NULL AND $scope
                              ORDER BY tte.started_at DESC", [$user_id]);
     } catch (Exception $e) {
         return [];
@@ -882,10 +886,11 @@ function get_ticket_time_breakdown($ticket_id) {
     try {
         $placeholders = implode(',', array_fill(0, count($ai_ids), '?'));
         $dur = sql_timer_duration_minutes();
+        $scope = project_origin_scope_sql('ticket_time_entries', 'tte', project_origin_reader());
         $sql = "SELECT
                     SUM({$dur}) as total,
                     SUM(CASE WHEN user_id IN ($placeholders) THEN ({$dur}) ELSE 0 END) as ai
-                FROM ticket_time_entries WHERE ticket_id = ?";
+                FROM ticket_time_entries tte WHERE ticket_id = ? AND $scope";
         $params = array_merge($ai_ids, [$ticket_id]);
         $row = db_fetch_one($sql, $params);
 
