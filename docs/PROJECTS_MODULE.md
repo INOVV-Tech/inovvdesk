@@ -4,6 +4,8 @@ Plano completo do Trello de projetos de desenvolvimento para o Inovv Desk
 (fork do FoxDesk). Este documento é a referência permanente: **toda** construção
 ou adição ao módulo Projects deve seguir esta estrutura, fases e regras.
 
+**Piloto interno aprovado em 01/12/2026.** A INOVV aprovou a visão por empresa e projeto, as entregas, as frentes de trabalho e o apontamento de horas pelo cartão. As fases abaixo documentam a base existente. O plano define o novo comportamento para os projetos habilitados e a proteção permanente dos apontamentos. [Plano de evolução de Projetos](../.specs/features/project-workspace/plan.md)
+
 ## 1. Conceito de produto
 
 Domínio novo e independente de tickets: **Projects** → **Boards** (quadros) →
@@ -19,10 +21,9 @@ Domínio novo e independente de tickets: **Projects** → **Boards** (quadros) �
   `product-architecture-refactor.md`). Strings de UI via `t()` com
   `en.php` como fonte e `pt.php` como tradução obrigatória (teste
   `portuguese-language-contract-test.php` exige cobertura 1:1).
-- Cards **não são tickets e não têm nenhum vínculo com eles em nenhuma fase**:
-  domínio, schema, markup, CSS, JS e badges são 100% independentes. Não há
-  "criar ticket a partir do card", nem status de ticket no card, nem
-  compartilhamento de classes `kanban-*` ou `ticket-priority-inline--*`.
+- O cartão pertence ao projeto, com estado, anexos, comentários e apresentação próprios.
+  A integração aprovada para o piloto permite criar ou vincular um ticket para registrar horas.
+  As classes de apresentação do cartão continuam no módulo Projects.
 - Prioridade do card usa as chaves `low|medium|high|urgent` como convenção
   própria do módulo, com classes próprias `project-priority-inline--*`
   (proibido reusar `ticket-priority-inline--*`).
@@ -259,9 +260,9 @@ Verificação: `npm run lint:php`, `sh ./bin/run-php.sh tests/project-*.php`,
 
 ## 7. Decisões de produto
 
-- **Proibição de vínculo card ↔ ticket**: cards não têm relação com tickets em
-  nenhuma fase (nem "criar ticket a partir do card", nem exibição de status de
-  ticket, nem compartilhamento de CSS/JS). Verificada pelos contract tests.
+- **Piloto aprovado em 01/12/2026.** Concluir uma tarefa sem horas exige um lançamento próprio ou uma justificativa curta. Tickets criados pelo cartão para apontamento têm audiência interna limitada a quem tem acesso ao projeto e à frente de origem.
+- **Horas e privacidade do piloto, confirmadas em 01/12/2026.** Cada lançamento pertence à frente em que foi feito e permanece interno, inclusive em ticket que o cliente acompanha. Ao transferir a tarefa para outra frente com equipe diferente, o ticket interno anterior mantém sua audiência e o próximo lançamento usa um novo ticket. Excluir as únicas horas de uma tarefa já concluída mantém a conclusão e registra a exclusão no histórico.
+- **Decisão anterior sobre cartões e tickets.** As fases 0 a 2 foram construídas com domínios independentes. A decisão de 01/12/2026 introduz o vínculo para apontar horas no piloto e preserva a autonomia da tarefa no quadro.
 - Prioridades do card: chaves `low|medium|high|urgent` como convenção própria,
   renderizadas só com classes `project-priority-inline--*`.
 - **Card detail (Fase 2)**: comentários, checklists e anexos vivem em tabelas
