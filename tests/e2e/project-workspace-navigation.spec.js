@@ -237,7 +237,9 @@ test('@pw019-sexta abrir a sexta por título em Trabalho e devolver foco à orig
   await expect(detail).toBeVisible();
   await expect(page).toHaveURL(/page=work/);
   for (const text of [f.name+'A','Integrações']) await expect(detail).toContainText(text);
-  await expect(detail.locator('input[type="datetime-local"]')).toHaveValue('');
+  const due = detail.getByLabel(/data de vencimento|due date/i);
+  await expect(due).toBeVisible();
+  await expect(due).toHaveValue('');
   await detail.getByRole('button',{name:/fechar|close/i}).first().click();
   await expect(detail).toBeHidden();
   await expect(search).toHaveValue('Tarefa 6');
