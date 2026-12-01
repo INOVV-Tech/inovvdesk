@@ -167,7 +167,7 @@ function image_proxy_is_public_upload(string $stored_path, string $relative_path
 
     try {
         $scope = project_origin_scope_sql('tickets', 't', $reader);
-        if (db_fetch_one("SELECT c.id FROM comments c JOIN tickets t ON t.id=c.ticket_id WHERE $scope AND (c.content LIKE ? OR c.content LIKE ?) LIMIT 1", $legacy_patterns)) {
+        if (db_fetch_one("SELECT t.id FROM tickets t WHERE $scope AND t.id IN (SELECT ticket_id FROM comments WHERE content LIKE ? OR content LIKE ?) LIMIT 1", $legacy_patterns)) {
             return true;
         }
     } catch (Throwable $e) {
