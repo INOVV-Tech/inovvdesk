@@ -418,6 +418,23 @@ function api_project_my_cards(): void
         'next_page'=>$page * 5 < $summary['count'] ? $page + 1 : null]);
 }
 
+function api_project_card_ticket() { api_project_confirm_card_work('ticket'); }
+function api_project_card_time() { api_project_confirm_card_work('time'); }
+
+function api_project_confirm_card_work(string $action): void
+{
+    api_project_require_staff_post();
+    try {
+        $result = project_card_confirm_work($action, get_json_input(), current_user());
+    } catch (DomainException $error) {
+        api_error($error->getMessage(), $error->getCode());
+    } catch (Throwable $error) {
+        error_log('Project work confirmation: ' . $error->getMessage());
+        api_error(t('Could not save this work. Please try again.'), 500);
+    }
+    api_success($result);
+}
+
 /** Card detail view model (read-only; GET is allowed for staff). */
 function api_project_card_detail()
 {

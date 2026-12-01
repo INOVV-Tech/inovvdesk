@@ -8577,6 +8577,9 @@ body.ticket-timeline-open {
   display: none;
 }
 
+[data-project-time] [hidden], [data-project-time][hidden] { display: none; }
+[data-project-time-form] label { display: grid; gap: .25rem; margin-block: .5rem; }
+
 .project-board-card-name {
   font-weight: 600;
   overflow: hidden;

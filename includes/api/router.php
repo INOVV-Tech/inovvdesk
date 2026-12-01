@@ -192,6 +192,8 @@ function route_api_request($action) {
         'project-card-delete' => 'api_project_card_delete',
         'project-card-archive' => 'api_project_card_archive',
         'project-card-detail' => 'api_project_card_detail',
+        'project-card-ticket' => 'api_project_card_ticket',
+        'project-card-time' => 'api_project_card_time',
         'project-my-cards' => 'api_project_my_cards',
         'project-card-comment-save' => 'api_project_card_comment_save',
         'project-card-comment-delete' => 'api_project_card_comment_delete',

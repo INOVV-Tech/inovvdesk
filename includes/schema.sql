@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS ticket_time_entries (
     INDEX idx_comment (comment_id),
     INDEX idx_started (started_at),
     INDEX idx_ended (ended_at),
+    INDEX idx_time_project_card (project_card_id),
     INDEX idx_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -880,4 +881,25 @@ CREATE TABLE IF NOT EXISTS project_blockers (
     FOREIGN KEY (card_id) REFERENCES project_cards(id) ON DELETE CASCADE,
     FOREIGN KEY (started_by) REFERENCES users(id),
     FOREIGN KEY (resolved_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS project_card_ticket_links (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    card_id INT NOT NULL,
+    ticket_id INT NOT NULL,
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at DATETIME NULL,
+    active_slot TINYINT GENERATED ALWAYS AS (IF(ended_at IS NULL,1,NULL)) STORED,
+    UNIQUE KEY (card_id,active_slot),
+    FOREIGN KEY (card_id) REFERENCES project_cards(id) ON DELETE CASCADE,
+    FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS project_card_operations (
+    actor_id INT NOT NULL,
+    operation_id VARBINARY(128) NOT NULL,
+    content_hash CHAR(64) NOT NULL,
+    result_json TEXT NULL,
+    PRIMARY KEY (actor_id,operation_id),
+    FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

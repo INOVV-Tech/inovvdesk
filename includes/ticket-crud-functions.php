@@ -431,7 +431,7 @@ function should_hide_closed_ticket_in_board(array $ticket, ?int $days = null): b
     }
 }
 
-function create_ticket($data) {
+function create_ticket($data, ?array $project_origin = null) {
     $default_status = get_default_status();
     $default_priority = get_default_priority();
 
@@ -498,6 +498,11 @@ function create_ticket($data) {
         }
     }
 
+    if ($project_origin !== null) {
+        $ticket_data += $project_origin;
+        // A project without a company must not inherit the author's company.
+        $ticket_data['organization_id'] = $data['organization_id'];
+    }
     return db_insert('tickets', $ticket_data);
 }
 

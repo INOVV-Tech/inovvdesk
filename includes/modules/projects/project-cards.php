@@ -984,6 +984,8 @@ function project_card_detail_model(int $card_id): ?array
 
     return [
         'card' => $card,
+        'time' => function_exists('project_card_time_model') && table_exists('project_card_ticket_links')
+            ? project_card_time_model($card, $board, current_user()) : null,
         'actions' => ['can_execute' => in_array(project_workspace_role($board), ['manager','contributor'], true)],
         'blockers' => $card['workspace_enabled'] ? project_workspace_card_blockers($card_id) : [],
         'assignee_options' => $card['workspace_enabled'] ? project_assignee_options_for_board($board['id']) : [],

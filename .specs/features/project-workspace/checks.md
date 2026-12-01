@@ -155,47 +155,77 @@ Concluída no lote S3.
 **C28** - No cartão de Trabalho e no Quadro, em desktop e celular, Vincular ou criar ticket está disponível antes de haver horas. O primeiro registro também permite escolher o ticket. A prévia identifica empresa, projeto, frente e título e permite editar a descrição sugerida (AC 17–18).
 Proof: `npm run e2e -- --grep "@pw028-previa"`
 
+Concluída no lote S4.
+
 **C29** - Ao criar pelo cartão, o primeiro estado consultável do ticket traz audiência project_internal, cartão, projeto e frente de origem. Testar criação antecipada e durante o primeiro lançamento com um leitor em conexão independente. A descrição corresponde à prévia confirmada, com zero comentários internos ou anexos do cartão copiados e zero publicações para cliente (AC 13, 18).
 Proof: `npm run e2e -- --grep "@pw029-nascimento"`
+
+Concluída no lote S4.
 
 **C30** - Para vincular ticket existente, a operação aceita somente ticket da mesma empresa, acessível para apontar e ativo. Testar outra empresa, leitura sem permissão de apontar, arquivado e projeto sem empresa. Cada recusa mantém o vínculo anterior. O projeto sem empresa pode criar ticket interno sem empresa e só vincula o de cliente após associação compatível (AC 19).
 Proof: `npm run e2e -- --grep "@pw030-elegibilidade"`
 
+Concluída no lote S4.
+
 **C31** - Salvar 25 minutos em D e 35 em D+1 gera dois IDs de lançamento com data trabalhada e autoria da sessão. Após recarregar, o cartão exibe as duas linhas e 60 minutos. O relatório interno do período retorna os mesmos dois IDs e 60 minutos uma vez (AC 20).
 Proof: `npm run e2e -- --grep "@pw031-dois-dias"`
+
+Concluída no lote S4.
 
 **C32** - Com 10 e 20 minutos de cartões diferentes e 5 minutos avulsos no mesmo ticket de suporte, os detalhes dos cartões exibem respectivamente 10 e 20. Cada lançamento de cartão identifica uma origem, projeto, frente na data e audiência project_internal. O avulso continua sem cartão (AC 21, Landing).
 Proof: `npm run e2e -- --grep "@pw032-origem-cartao"`
 
+Concluída no lote S4.
+
 **C33** - Reenviar a mesma operação com o mesmo ator e conteúdo devolve o resultado original, inclusive seu ID. Reusar a chave desse ator com conteúdo diferente dá 409 e mantém uma só gravação. Outro ator pode usar o mesmo valor de chave para operação própria. Exercitar vínculo e apontamento (AC 22).
 Proof: `npm run e2e -- --grep "@pw033-idempotencia"`
+
+Concluída no lote S4.
 
 **C34** - Duas sessões de execução em conexões independentes confirmam trabalhos distintos de criação e apontamento no mesmo cartão inicialmente sem ticket. Uma barreira sobrepõe as transações. Após os dois retornos de sucesso há um ticket, um vínculo ativo e exatamente dois lançamentos, um por autor (AC 23).
 Proof: `npm run e2e -- --grep "@pw034-concorrencia"`
 
+Concluída no lote S4.
+
 **C35** - Uma falha controlada entre criação do ticket e gravação do tempo deixa zero novos tickets, vínculos e horas ao consultar por outra conexão. O formulário conserva data, duração e descrição, exibe o erro e uma nova tentativa confirma uma vez (AC 24).
 Proof: `npm run e2e -- --grep "@pw035-rollback"`
+
+Concluída no lote S4.
 
 **C36** - Durações 0, −1 e 1,5 retornam erro de minutos inteiros positivos com formulário aberto e zero gravações. A duração 1 persiste um minuto. Verificar no formulário e no POST direto (AC 25).
 Proof: `npm run e2e -- --grep "@pw036-duracao"`
 
+Concluída no lote S4.
+
 **C37** - Uma sessão de execução sem permissão financeira recebe os minutos permitidos em Trabalho, Quadro e respostas do cartão. O conjunto de valores financeiros retornados é vazio para preço, tarifa, custo e margem, inclusive nos dados enviados ao navegador (AC 14).
 Proof: `npm run e2e -- --grep "@pw037-sem-financas"`
+
+Concluída no lote S4.
 
 **C38** - Lançar 25 minutos pelo cartão num ticket acompanhado pelo cliente gera zero linhas ou minutos adicionais no histórico externo e zero notificações para esse cliente. A atualização de suporte feita separadamente pelo fluxo usual continua visível a ele (AC 34).
 Proof: `npm run e2e -- --grep "@pw038-silencio-cliente"`
 
+Concluída no lote S4.
+
 **C39** - Mover o cartão de Back-end para Implantação com outra equipe cria zero tickets. O primeiro apontamento na frente de destino cria um segundo ticket interno, o seguinte reutiliza esse ticket. Conferir os dois IDs e suas audiências nas sessões de origem e destino e após arquivar o cartão (AC 36).
 Proof: `npm run e2e -- --grep "@pw039-transferencia"`
+
+Concluída no lote S4.
 
 **C40** - O POST project-card-ticket devolve vínculo e 200 em sucesso, 400 para entrada inválida, 403 para leitor sem direito de execução, 404 para cartão oculto/inexistente e 409 para chave reutilizada com conteúdo diferente (Surface).
 Proof: `npm run e2e -- --grep "@pw040-respostas-ticket"`
 
+Concluída no lote S4.
+
 **C41** - O POST project-card-time devolve 200 com ID e total visível, 400 para entrada inválida, 403 para ação proibida, 404 para cartão oculto/inexistente e 409 por conflito de chave. A operação sempre usa o autor da sessão (Surface).
 Proof: `npm run e2e -- --grep "@pw041-respostas-tempo"`
 
+Concluída no lote S4.
+
 **C42** - Ao abrir e enviar o formulário em Trabalho e Quadro, o navegador indica carregamento, desabilita a confirmação em trânsito e só mostra o sucesso após resposta persistida. No erro permite corrigir e reenviar. Fechar devolve o foco ao acionador em desktop e celular (Observable, AC 17, 24–25).
 Proof: `npm run e2e -- --grep "@pw042-estado-dialogo"`
+
+Concluída no lote S4.
 
 ### S5 · Conclusão, histórico e reconciliação do período
 
@@ -322,6 +352,10 @@ Cada par consecutivo também ultrapassa o limite, já descontados os caminhos re
 - S3 concluiu C21–C27. Os sete seletores passaram com sessões distintas sobre MariaDB. O cliente leu 5 minutos no ticket, no relatório público e no e-mail capturado. A equipe passou de 65 para 40 minutos após a revogação. O comportamento persistiu com o piloto desativado.
 - S4 começa em C28. As tabelas `tickets` e `ticket_time_entries` já recebem `audience`, `project_card_id`, `project_id` e `front_id_at_entry`. Na primeira inserção de um ticket ou lançamento interno, gravar `project_internal` e os três IDs correspondentes, admitindo frente nula. O ticket comum e seus registros avulsos continuam com `support`. Para períodos internos, `started_at` representa a data trabalhada. O vínculo ativo, as confirmações idempotentes e as escritas pertencem a S4.
 - Nenhuma decisão funcional mudou. O e-mail programado recalcula sua projeção externa ao enviar e o snapshot do cron usa essa mesma audiência. Os modos CSV detalhado, apontamentos e resumo voltaram a selecionar as próprias colunas. O contrato de filas registrado em S2 voltou a passar e C22 também confere o total real da fila por leitor.
+
+- S4 concluiu C28–C42. Os 22 cenários do lote e os 27 cenários de regressão de S1–S3 passaram no MariaDB descartável. As provas de interface exercitaram Trabalho e Quadro em duas larguras. Uma falha entre criar o ticket e inserir a hora deixou zero registros e preservou a data, os minutos e a descrição. Duas confirmações concorrentes resultaram em um ticket, um vínculo e dois lançamentos.
+- S5 começa em C43. A confirmação de S4 em `project-card-time.php` prepara o esquema antes da transação, bloqueia projeto e cartão nessa ordem, registra o conteúdo e o resultado por ator e chama `add_manual_time_entry` com a origem histórica. A conclusão com tempo em S5 precisa entrar na mesma confirmação e no mesmo commit de banco. O replay revalida o acesso às frentes que contribuíram para o resultado original.
+- Os critérios aprovados foram mantidos. A seleção de ticket de suporte usa o ID. Ao mudar a frente de um ticket interno, o próximo apontamento cria um ticket com a nova origem para que alterações futuras de membros preservem a audiência de cada frente. O campo de data do formulário usa o controle nativo, que aceita digitação em desktop e celular.
 
 <details>
 <summary>Base de medição por grupo</summary>

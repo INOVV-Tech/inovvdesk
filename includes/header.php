@@ -149,7 +149,7 @@ if (file_exists(__DIR__ . '/pseudo-cron.php')) {
             }
             function initDatePickers(root) {
                 if (typeof flatpickr === 'undefined') return;
-                var dates = root.querySelectorAll('input[type="date"], .date-picker');
+                var dates = root.querySelectorAll('input[type="date"]:not([data-native-date]), .date-picker');
                 var datetimes = root.querySelectorAll('input[type="datetime-local"], .datetime-picker');
                 if (dates.length) flatpickr(dates, { dateFormat: "Y-m-d", disableMobile: "true" });
                 if (datetimes.length) flatpickr(datetimes, { enableTime: true, dateFormat: "Y-m-d\\TH:i", time_24hr: true, disableMobile: "true" });

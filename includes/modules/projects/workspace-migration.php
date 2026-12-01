@@ -36,9 +36,16 @@ function project_workspace_migrate(PDO $pdo): void
         }
     }
     // Use the canonical installer DDL so fresh and upgraded projects share keys and defaults.
+    if (!$pdo->query("SHOW INDEX FROM ticket_time_entries WHERE Key_name='idx_time_project_card'")->fetch()) {
+        try {
+            $pdo->exec('CREATE INDEX idx_time_project_card ON ticket_time_entries(project_card_id)');
+        } catch (PDOException $error) {
+            if ((int) ($error->errorInfo[1] ?? 0) !== 1061) throw $error;
+        }
+    }
     $schema = file_get_contents(dirname(__DIR__, 2) . '/schema.sql');
-    preg_match_all('/^CREATE TABLE IF NOT EXISTS project_(?:fronts|front_members|deliveries|documents|blockers) \(.*?^\) ENGINE=[^;]+;/ms', $schema, $statements);
-    if (count($statements[0]) !== 5) {
+    preg_match_all('/^CREATE TABLE IF NOT EXISTS project_(?:fronts|front_members|deliveries|documents|blockers|card_ticket_links|card_operations) \(.*?^\) ENGINE=[^;]+;/ms', $schema, $statements);
+    if (count($statements[0]) !== 7) {
         throw new RuntimeException('Project workspace schema is incomplete.');
     }
     foreach ($statements[0] as $statement) {

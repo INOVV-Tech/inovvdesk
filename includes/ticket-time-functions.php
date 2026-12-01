@@ -454,7 +454,7 @@ function stop_active_ticket_timer($ticket_id, $user_id, ?int $comment_id = null)
  * @param array $data  Accepts: started_at, ended_at, duration_minutes, summary,
  *                     is_billable, source ('timer'|'manual'|'ai'), billable_rate, cost_rate
  */
-function add_manual_time_entry($ticket_id, $user_id, $data) {
+function add_manual_time_entry($ticket_id, $user_id, $data, ?array $project_origin = null) {
     if (!ticket_time_table_exists()) {
         return false;
     }
@@ -500,7 +500,7 @@ function add_manual_time_entry($ticket_id, $user_id, $data) {
             }
         }
 
-        return db_insert('ticket_time_entries', $insert);
+        return db_insert('ticket_time_entries', $insert + ($project_origin ?? []));
     } catch (Exception $e) {
         return false;
     }
