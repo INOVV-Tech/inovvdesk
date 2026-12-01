@@ -106,7 +106,13 @@ $next = project_workspace_next_deliveries([$project_board_id], $user)[$project_b
     <?php endif; ?>
     <?php if ($project_role === 'manager'): ?>
         <details class="fd-card p-4" data-project-settings><summary><?= e(t('Manage project')) ?></summary>
-            <?php $form('settings'); ?>
+            <?php $form('settings');
+            if (!$project_board['organization_id']) {
+                $companies = array_column(get_organizations(),'name','id');
+                $allowed = user_selectable_organization_ids($user);
+                if ($allowed !== null) $companies = array_intersect_key($companies,array_flip($allowed));
+                $select(t('Company'),'organization_id',[0=>t('No company')] + $companies,0);
+            } ?>
             <label class="block"><?= e(t('Objective')) ?> <textarea name="objective" class="form-input"><?= e($project_board['objective']) ?></textarea></label>
             <?php $select(t('Project lead'),'manager_id',$people,$project_board['manager_id']); $submit(t('Save project')); ?>
             <?php $form('role'); $select(t('Person'),'user_id',$people); $select(t('Role'),'role',$roles); $submit(t('Save role')); ?>

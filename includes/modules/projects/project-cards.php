@@ -1023,7 +1023,9 @@ function project_card_work_summary(array $user, int $limit = 5, int $page = 1, s
         . ' AND ' . project_board_scope_sql('pb', $user)
         . ' AND ' . project_front_scope_sql('pc.board_id', 'pc.front_id', $user);
     $params = [$user_id];
+    $all_counts = null;
     if ($search !== '') {
+        $all_counts = db_fetch_one('SELECT COUNT(*) AS total, SUM(pc.due_date < NOW()) AS overdue ' . $scoped, $params);
         $scoped .= ' AND pc.title LIKE ?';
         $params[] = '%' . project_board_filter_escape_like($search) . '%';
     }
@@ -1049,6 +1051,8 @@ function project_card_work_summary(array $user, int $limit = 5, int $page = 1, s
     return [
         'count' => (int) ($count_row['total'] ?? 0),
         'overdue_count' => (int) ($count_row['overdue'] ?? 0),
+        'all_open' => (int) (($all_counts ?? $count_row)['total'] ?? 0),
+        'all_overdue' => (int) (($all_counts ?? $count_row)['overdue'] ?? 0),
         'has_workspace' => !empty($count_row['has_workspace']),
         'items' => $items,
     ];

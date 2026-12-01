@@ -52,6 +52,11 @@
             if (request !== revision) return;
             if (target > 1 && !data.items.length) return load(Math.max(1, Math.ceil(data.total / 5)), focusCard);
             page = target;
+            panel.querySelector('[data-work-open-count]').textContent = data.all_open;
+            panel.querySelector('[data-work-overdue-count]').textContent = data.all_overdue;
+            panel.querySelector('.work-my-cards-meta').hidden = !data.all_open;
+            panel.querySelector('.work-my-cards-overdue').hidden = !data.all_overdue;
+            panel.querySelector('[data-work-count-separator]').hidden = !data.all_overdue;
             list.replaceChildren(...data.items.map(renderCard));
             status.textContent = data.total ? '' : panel.dataset.empty;
             previous.disabled = target <= 1;

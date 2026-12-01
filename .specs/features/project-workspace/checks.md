@@ -391,6 +391,14 @@ Cada par consecutivo também ultrapassa o limite, já descontados os caminhos re
 - As 49 regressões de C1–C42 passaram após nova instalação local. A verificação independente tem como base `c50661ed59526c1156bd881baa982d625a509c63` e abrange os 56 critérios nos cinco lotes. O teste com pessoas permanece para o piloto.
 - Os 23 contratos suplementares de projetos, tickets, relatórios, Trabalho e idioma passaram. O contrato de inventário monolítico falha tanto neste lote como na base `c50661e`: `pages/admin/users.php` tem 2.803 linhas e o limite do contrato é 2.450.
 
+### Correções após a primeira verificação independente
+
+- C30 agora passa pela gestão da Geral. O gestor associa uma empresa ativa a um projeto sem empresa. A tela lista as empresas que ele pode usar. O teste comprova a recusa de outra empresa e de uma tentativa do executor, e preserva o ticket interno anterior sem empresa.
+- C48 confere as contagens exibidas em Trabalho com a busca aberta, após concluir no detalhe e após reabrir pelo seletor do Quadro. C6 também confere os totais de Trabalho e da coluna, além do documento na URL salva da frente antes e depois da revogação.
+- C4 exercita as alterações persistidas de cartão, comentário, checklist, anexo, coluna, membro, impedimento, entrega, frente e projeto para os três papéis. C28 compara os quatro campos delimitados da prévia. C37 verifica tarifas, valores calculados de custo, faturamento e lucro, campos do JSON e conteúdo das duas telas.
+- C39 consulta as duas sessões com o cartão arquivado enquanto o piloto continua habilitado. C49 abre as quatro confirmações de exclusão e as opções de arquivo disponíveis. C51 consulta o período com um gestor local. C53 registra em uma tabela descartável de teste a passagem pelo gatilho após a auditoria, mesmo quando a transação do produto é desfeita. C56 começa na carteira e abre o projeto pelo item visível.
+- A regressão completa executou os 70 cenários de C1–C56 com sucesso em 6,7 minutos. Os 14 contratos PHP pertinentes também passaram. O ambiente local foi encerrado ao fim da bateria.
+
 <details>
 <summary>Base de medição por grupo</summary>
 

@@ -160,7 +160,7 @@ test('@pw047-concluir-com-tempo repetir na tela após perder resposta confirmada
   await expect(page.locator('[data-project-list="'+f.a.done+'"] article[data-project-card-id="'+f.id+'"]')).toBeVisible();
   expect(counts(f)).toEqual([1,1,1]);
 });
-test('@pw048-reabertura Trabalho, avisos e histórico',async ()=>{
+test('@pw048-reabertura Trabalho, avisos e histórico',async ({page})=>{
   const f=await pilot();
   dbQuery('UPDATE project_cards SET due_date=NOW()-INTERVAL 1 DAY WHERE id='+f.id);
   const boot="define('BASE_PATH','/var/www/html'); require BASE_PATH.'/config.php'; require BASE_PATH.'/includes/database.php'; require BASE_PATH.'/includes/functions.php'; require BASE_PATH.'/includes/auth.php';";
@@ -170,8 +170,31 @@ test('@pw048-reabertura Trabalho, avisos e histórico',async ()=>{
     const alerts=JSON.parse(php(boot+'echo json_encode(array_column(project_card_due_alert_candidates()["overdue"],"id"));'));
     expect(alerts.map(Number).filter(x=>x===f.id)).toHaveLength(n);
   }
-  await pending(1); await log(f); await success(await move(f)); await pending(0);
-  await success(await move(f,{to_list_id:f.a.open})); await pending(1);
+  f.card('Outra tarefa aberta',f.a,f.agent.id);
+  const panel=page.locator('[data-work-my-cards]');
+  const source=panel.locator('[data-open-work-card="'+f.id+'"]');
+  async function counters(open,overdue) {
+    await expect(panel.locator('[data-work-open-count]')).toHaveText(String(open));
+    const badge=panel.locator('.work-my-cards-overdue');
+    if(overdue) await expect(badge).toContainText(String(overdue));
+    else await expect(badge).toBeHidden();
+  }
+  await pending(1); await log(f); await visit(page,f.writer,'/index.php?page=work');
+  await counters(2,1);
+  await panel.getByRole('button',{name:/ver todas|view all/i}).click();
+  await panel.getByRole('searchbox').fill('Sexta tarefa');
+  await expect(panel.locator('.work-my-cards-item')).toHaveCount(1); await counters(2,1);
+  await source.click();
+  const finished=page.waitForResponse(r=>r.url().includes('action=project-card-move'));
+  await page.locator('[data-complete-task]').click();
+  await success(await finished);
+  await expect(source).toHaveCount(0); await counters(1,0); await pending(0);
+  await page.setViewportSize({width:390,height:844});
+  await visit(page,f.writer,boardUrl(f.a.id,'board'));
+  const reopened=page.waitForResponse(r=>r.url().includes('action=project-card-move'));
+  await article(page,f).locator('.project-mobile-move').selectOption(String(f.a.open));
+  await success(await reopened); await pending(1);
+  await visit(page,f.writer,'/index.php?page=work'); await expect(source).toBeVisible(); await counters(2,1);
   expect((await detail(f.writer,f.id)).time.total_minutes).toBe(25);
   for (const k of ['completed','reopened']) expect(await events(f,k)).toHaveLength(1);
 });
@@ -181,14 +204,35 @@ test('@pw049-protecao-historico arquivo, nomes e recusa nos quatro pais',async (
   await article(page,f).click();
   const dialog=page.locator('[data-project-card-detail-modal]');
   await expect(dialog.locator('[data-project-action=card-archive]')).toBeVisible();
-  const prompt=page.waitForEvent('dialog').then(async d=>{const message=d.message();await d.dismiss();return message;});
-  await dialog.locator('[data-project-action=card-detail-delete]').click();
-  expect(await prompt).toContain('Sexta tarefa');
+  async function confirmation(button,name,accept=false) {
+    const prompt=page.waitForEvent('dialog').then(async d=>{
+      const message=d.message(); if(accept) await d.accept(); else await d.dismiss(); return message;
+    });
+    await button.click(); expect(await prompt).toContain(name);
+  }
+  await confirmation(dialog.locator('[data-project-action=card-detail-delete]'),'Sexta tarefa');
+  await dialog.locator('button[data-project-action=card-detail-close]').click();
+  await confirmation(page.locator('[data-project-action=list-delete][data-project-list-id="'+f.a.open+'"]'),'Aberta');
+  await expect(page.locator('[data-project-action=board-archive]')).toBeVisible();
+  await confirmation(page.locator('[data-project-action=board-delete]'),f.name+'A');
   await success(await f.admin.post('project-card-archive',{id:f.id,archived:1}));
   await total(await period(page,f),25);
   for (const [action,id] of [['card',f.id],['list',f.a.open],['board',f.a.id]])
     expect((await f.admin.post('project-'+action+'-delete',{id})).status()).toBe(409);
-  dbQuery('UPDATE tickets SET is_archived=1 WHERE id='+t.ticket_id);
+  const ticketPath='/index.php?page=ticket&id='+t.ticket_id;
+  async function ticketButton(name) {
+    await visit(page,f.admin,ticketPath);
+    const button=page.locator('button[name="'+name+'"]');
+    const section=page.locator('details').filter({has:button}).last();
+    if (await section.getAttribute('open') === null) await section.locator('summary').first().click();
+    await expect(button).toBeVisible();
+    return button;
+  }
+  const archive=await ticketButton('archive_ticket');
+  page.once('dialog',d=>d.accept()); await archive.click();
+  await expect.poll(()=>scalar('SELECT is_archived FROM tickets WHERE id='+t.ticket_id)).toBe('1');
+  const permanent=await ticketButton('delete_ticket_permanently');
+  await confirmation(permanent,'#'+t.ticket_id+' Sexta tarefa');
   await f.admin.r.post('/index.php?page=ticket&id='+t.ticket_id,{form:{csrf_token:f.admin.csrf,delete_ticket_permanently:'1'}});
   expect(counts(f)).toEqual([1,1,1]); expect(column(f)).toBe(f.a.open);
   await total(await period(page,f),25);
@@ -212,6 +256,7 @@ test('@pw050-periodo data trabalhada, projeto e sem frente',async ({page})=>{
 });
 test('@pw051-frente-historica audiência antes e depois do arquivo',async ({page})=>{
   const f=await pilot(), back=addFront(f,'Back-end'), implant=addFront(f,'Implantação');
+  const manager=await as(f.manager);
   for (const [id,minutes] of [[back,25],[implant,35]]) {
     await access(f.admin,f.a,id,f.agent,true); await place(f,id); await log(f,{minutes});
   }
@@ -219,6 +264,8 @@ test('@pw051-frente-historica audiência antes e depois do arquivo',async ({page
   for(const archived of [false,true]) {
     if(archived) await success(await f.admin.post('project-card-archive',{id:f.id,archived:1}));
     const full=await period(page,f); await total(full,60); await row(full,'Back-end',25); await row(full,'Implantação',35);
+    const local=await period(page,f,manager); await total(local,60); await row(local,'Back-end',25); await row(local,'Implantação',35);
+    expect((await detail(manager,f.id)).time.total_minutes).toBe(60);
     const limited=await period(page,f,f.writer); await total(limited,35); await expect(limited).not.toContainText('Back-end');
     const card=await detail(f.writer,f.id);
     expect(card.time.total_minutes).toBe(35); expect(card.time.entries.map(e=>Number(e.front_id_at_entry))).toEqual([implant]);
@@ -255,9 +302,13 @@ test('@pw053-falha-exclusao rollback e dupla permissão',async ()=>{
   const f=await pilot(), back=addFront(f,'Back-end');
   await access(f.admin,f.a,back,f.agent,true); await place(f,back);
   const t=await log(f,{ticket_mode:'existing',ticket_id:support(f)});
-  dbQuery("DELIMITER //\nCREATE TRIGGER fail_delete BEFORE DELETE ON ticket_time_entries FOR EACH ROW BEGIN IF EXISTS (SELECT 1 FROM project_card_history WHERE kind='time_deleted' AND entry_id=OLD.id) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='failed after audit'; END IF; END//\nDELIMITER ;");
-  try {await remove(f,t,'report',f.admin);}
-  finally {dbQuery('DROP TRIGGER fail_delete');}
+  // MEMORY retains the test witness when InnoDB rolls back the audit and deletion.
+  dbQuery('CREATE TABLE deletion_witness (entry_id INT PRIMARY KEY) ENGINE=MEMORY');
+  dbQuery("DELIMITER //\nCREATE TRIGGER fail_delete BEFORE DELETE ON ticket_time_entries FOR EACH ROW BEGIN IF EXISTS (SELECT 1 FROM project_card_history WHERE kind='time_deleted' AND entry_id=OLD.id) THEN INSERT INTO deletion_witness VALUES (OLD.id); SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='failed after audit'; END IF; END//\nDELIMITER ;");
+  try {
+    expect((await remove(f,t,'report',f.admin)).status()).toBe(302);
+    expect(count('deletion_witness WHERE entry_id='+t.entry_id)).toBe(1);
+  } finally {dbQuery('DROP TRIGGER fail_delete; DROP TABLE deletion_witness');}
   const intact=async()=>{expect(scalar('SELECT duration_minutes FROM ticket_time_entries WHERE id='+t.entry_id)).toBe('25');expect(await events(f,'time_deleted',f.admin)).toEqual([]);};
   await intact();
   await access(f.admin,f.a,back,f.agent,false); await remove(f,t,'ticket',f.writer); await intact();
@@ -322,7 +373,11 @@ test('@pw056-percurso coordenação e sexta tarefa em Trabalho',async ({page})=>
   await f.admin.form(f.a.id,'block',{card_id:String(f.id),reason:'Credencial pendente',next_actor:'Raquel Lima'});
   for(let i=1;i<=5;i++) dbQuery('UPDATE project_cards SET due_date=NOW() WHERE id='+f.card('Outra '+i,f.a,f.agent.id));
   const manager=await as(f.manager);
-  await visit(page,manager,boardUrl(f.a.id));
+  await visit(page,manager,'/index.php?page=projects');
+  const project=page.locator('article[data-project-board-id="'+f.a.id+'"]');
+  await expect(project).toContainText(title);
+  await project.locator('a.project-board-card-body').click();
+  await expect(page).toHaveURL(new RegExp('board_id='+f.a.id+'(?:&|$)'));
   const next=page.locator('[data-project-next-delivery]');
   for(const value of [title,'Credencial pendente','Raquel Lima']) await expect(next).toContainText(value);
   await expect(next.locator('time').first()).toHaveAttribute('datetime',due);

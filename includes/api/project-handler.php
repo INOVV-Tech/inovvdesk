@@ -424,6 +424,7 @@ function api_project_my_cards(): void
     }
     $summary = project_card_work_summary(current_user(), 5, $page, trim($search));
     api_success(['items'=>$summary['items'], 'total'=>$summary['count'],
+        'all_open'=>$summary['all_open'] ?? 0, 'all_overdue'=>$summary['all_overdue'] ?? 0,
         'next_page'=>$page * 5 < $summary['count'] ? $page + 1 : null]);
 }
 

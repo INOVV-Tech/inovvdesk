@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const { dbQuery, php } = require('./helpers');
-const { api, boardUrl, sql, scalar, count, lines, fixture, session, activation, enabled, front, delivery, access, associate } = require('./project-workspace-fixtures');
+const { api, boardUrl, sql, scalar, count, insert, lines, fixture, session, activation, enabled, front, delivery, access, associate } = require('./project-workspace-fixtures');
 
 const sessions = [];
 async function as(actor) {
@@ -108,8 +108,14 @@ test('@pw004-matriz leitura, execução e gestão nas escritas reais', async () 
     await send('project-card-checklist-item-toggle',{id:itemId,is_checked:1},execute);
     expect(state('project_card_checklist_items','is_checked',itemId)).toBe(execute?'1':'0');
     await send('project-card-checklist-item-delete',{id:itemId},execute);
+    expect(count('project_card_checklist_items WHERE id='+itemId)).toBe(execute?0:1);
     await send('project-card-checklist-delete',{id:checklist},execute);
-    if(comment.id) await send('project-card-comment-delete',{id:comment.id},true);
+    expect(count('project_card_checklists WHERE id='+checklist)).toBe(execute?0:1);
+    const ownComment=comment.id || insert('INSERT INTO project_card_comments(card_id,author_id,body) VALUES ('+id+','+person.id+",'Anterior')");
+    await send('project-card-comment-save',{id:ownComment,body:'Revisado'},execute);
+    expect(state('project_card_comments','body',ownComment)).toBe(execute?'Revisado':'Anterior');
+    await send('project-card-comment-delete',{id:ownComment},execute);
+    expect(count('project_card_comments WHERE id='+ownComment)).toBe(execute?0:1);
     expect((await actor.upload(id,'Arquivo da matriz')).status()).toBe(execute?200:403);
     expect(count('project_card_attachments WHERE card_id='+id)).toBe(execute?1:0);
     const att=await (await admin.upload(id,'Controle persistido')).json();
@@ -117,18 +123,72 @@ test('@pw004-matriz leitura, execução e gestão nas escritas reais', async () 
     expect(count('project_card_attachments WHERE id='+att.attachment.id)).toBe(execute?0:1);
     await send('project-list-save',{id:f.a.open,name:'Coluna '+person.id},manage);
     expect(state('project_lists','name',f.a.open)).toBe(manage?'Coluna '+person.id:'Aberta');
-    const label='Matriz'+person.id;
+    const label='Matriz'+person.id, newMember=f.user();
     for (const [action,data] of [
       ['front',{name:label,visibility:'shared'}],['delivery',{name:label,due_date:'2027-01-03',owner_id:String(f.manager.id)}],
-      ['document',{title:label,url:'https://example.test/doc'}],['role',{user_id:String(f.user().id),role:'viewer'}],
-      ['settings',{objective:label}],['final-list',{final_list_id:String(f.a.done)}]
+      ['document',{title:label,url:'https://example.test/doc'}],['role',{user_id:String(newMember.id),role:'viewer'}],
+      ['settings',{objective:label}],['final-list',{final_list_id:String(f.a.open)}]
     ]) expect((await actor.form(f.a.id,action,data)).status(),action).toBe(manage?303:403);
+    expect(state('project_lists','is_done',f.a.open)).toBe(manage?'1':'0');
+    expect(state('project_lists','is_done',f.a.done)).toBe(manage?'0':'1');
+    expect(count("project_board_members WHERE project_role='viewer' AND board_id="+f.a.id+' AND user_id='+newMember.id)).toBe(manage?1:0);
+    expect(count('project_boards WHERE id='+f.a.id+' AND objective='+sql(label))).toBe(manage?1:0);
     for(const table of ['project_fronts','project_deliveries','project_documents']) {
       expect(count(table+' WHERE board_id='+f.a.id+' AND '+(table==='project_documents'?'title':'name')+'='+sql(label))).toBe(manage?1:0);
     }
     expect((await actor.form(f.a.id,'block',{card_id:String(id),reason:'Espera',next_actor:'Equipe'})).status()).toBe(execute?303:403);
     expect(count('project_blockers WHERE card_id='+id+' AND resolved_at IS NULL')).toBe(execute?1:0);
   }
+});
+
+for (const role of ['viewer','agent','manager']) test('@pw004-matriz operações de cartão, coluna e projeto como '+role, async ()=>{
+  const f=fixture(), admin=await as(); await enabled(f,admin);
+  const actor=await as(f[role]), execute=role!=='viewer', manage=role==='manager';
+  async function send(action,fields,allowed) {
+    const response=await actor.post('project-'+action,fields);
+    expect(response.status(), action+' '+await response.text()).toBe(allowed?200:403);
+  }
+  async function form(action,fields,allowed) {
+    expect((await actor.form(f.a.id,action,fields)).status(),action).toBe(allowed?303:403);
+  }
+  const board=f.a.id, common=f.card('Cartão de controle'), list=insert("INSERT INTO project_lists(board_id,name) VALUES ("+board+",'Controle')");
+  await send('card-save',{board_id:board,list_id:f.a.open,title:'Criado'},execute);
+  expect(count("project_cards WHERE title='Criado' AND list_id="+f.a.open)).toBe(execute?1:0);
+  await send('card-move',{card_id:common,to_list_id:list,order:[common]},execute);
+  expect(state('project_cards','list_id',common)).toBe(String(execute?list:f.a.open));
+  await send('card-archive',{id:common,archived:1},execute);
+  expect(state('project_cards','is_archived',common)).toBe(execute?'1':'0');
+  await send('card-delete',{id:common},execute);
+  expect(count('project_cards WHERE id='+common)).toBe(execute?0:1);
+  await send('list-save',{board_id:board,name:'Nova coluna'},manage);
+  expect(count("project_lists WHERE name='Nova coluna' AND board_id="+board)).toBe(manage?1:0);
+  await send('list-reorder',{board_id:board,order:[list,f.a.done,f.a.open]},manage);
+  expect(state('project_lists','sort_order',list)).toBe(manage?'1':'0');
+  await send('list-delete',{id:list},manage);
+  expect(count('project_lists WHERE id='+list)).toBe(manage?0:1);
+  const user=f.user(), memberFilter='project_board_members WHERE board_id='+board+' AND user_id='+user.id;
+  await send('board-member-add',{board_id:board,user_id:user.id},manage);
+  expect(count(memberFilter)).toBe(manage?1:0);
+  if(!manage) dbQuery("INSERT INTO project_board_members(board_id,user_id) VALUES ("+board+','+user.id+')');
+  await send('board-member-remove',{board_id:board,user_id:user.id},manage);
+  expect(count(memberFilter)).toBe(manage?0:1);
+  const frontId=await front(f,admin,'shared'), deliveryId=await delivery(f,admin), task=f.card('Escopo');
+  await form('front-member',{front_id:String(frontId),user_id:String(f.viewer.id),grant:'1'},manage);
+  expect(count('project_front_members WHERE front_id='+frontId+' AND user_id='+f.viewer.id)).toBe(manage?1:0);
+  await form('delivery-status',{delivery_id:String(deliveryId),status:'delivered'},manage);
+  expect(state('project_deliveries','status',deliveryId)).toBe(manage?'delivered':'open');
+  await form('card-scope',{card_id:String(task),front_id:String(frontId),delivery_id:String(deliveryId)},execute);
+  expect(state('project_cards','front_id',task)).toBe(execute?String(frontId):'NULL');
+  expect(state('project_cards','delivery_id',task)).toBe(execute?String(deliveryId):'NULL');
+  await ok(await admin.form(board,'block',{card_id:String(task),reason:'Espera',next_actor:'Equipe'}));
+  await form('resolve',{card_id:String(task)},execute);
+  expect(count('project_blockers WHERE card_id='+task+' AND resolved_at IS NOT NULL AND resolved_by='+f[role].id)).toBe(execute?1:0);
+  await send('board-save',{id:board,name:'Projeto editado'},manage);
+  expect(state('project_boards','name',board)).toBe(manage?'Projeto editado':f.name+'A');
+  await send('board-archive',{id:board,archived:1},manage);
+  expect(state('project_boards','is_archived',board)).toBe(manage?'1':'0');
+  await send('board-delete',{id:board},manage);
+  expect(count('project_boards WHERE id='+board)).toBe(manage?0:1);
 });
 
 test('@pw005-empresa membro sincronizado e convites explícitos', async () => {
@@ -148,7 +208,7 @@ test('@pw005-empresa membro sincronizado e convites explícitos', async () => {
   for(const actor of [s,await as(f.manager)]) expect((await actor.detail(privateCard)).status()).toBe(200);
 });
 
-test('@pw006-revogacao releituras e totais na sessão aberta', async () => {
+test('@pw006-revogacao releituras e totais na sessão aberta', async ({page}) => {
   const f=fixture(), s=await as(); await enabled(f,s);
   const restricted=await front(f,s), privateName=f.name+' Privado', commonName=f.name+' Comum';
   const hidden=f.card(privateName,f.a,f.agent.id), common=f.card(commonName,f.a,f.agent.id);
@@ -159,6 +219,7 @@ test('@pw006-revogacao releituras e totais na sessão aberta', async () => {
   }
   await ok(await s.form(f.a.id,'document',{front_id:String(restricted),title:f.name+' Arquivo',url:'https://example.test/material'}));
   const person=await as(f.agent);
+  await page.context().addCookies((await person.r.storageState()).cookies);
   const surfaces=['/index.php?page=work',boardUrl(f.a.id),boardUrl(f.a.id,'board'),api('global-search')+'&q='+f.name,api('app-home'),api('get-notifications')];
   for(const granted of [true,false]) {
     if(!granted) await access(s,f.a,restricted,f.agent,false);
@@ -169,6 +230,15 @@ test('@pw006-revogacao releituras e totais na sessão aberta', async () => {
       if(granted) expect(body,path).toContain(privateName);
       else for(const token of [privateName,f.name+'restricted',f.name+' Arquivo']) expect(body,path).not.toContain(token);
     }
+    await page.goto('/index.php?page=work');
+    await expect(page.locator('[data-work-my-cards] [data-work-open-count]')).toHaveText(granted?'2':'1');
+    await page.goto(boardUrl(f.a.id,'board'));
+    await expect(page.locator('.project-column[data-project-list-id="'+f.a.open+'"] .project-list-count')).toHaveText(granted?'2':'1');
+    const frontPage=await page.goto(boardUrl(f.a.id,'board')+'&front_id='+restricted);
+    expect(frontPage.status()).toBe(granted?200:404);
+    const doc=page.getByRole('link',{name:f.name+' Arquivo'});
+    if (granted) await expect(doc).toHaveAttribute('href','https://example.test/material');
+    else await expect(page.locator('body')).not.toContainText(f.name+' Arquivo');
     expect((await (await person.r.get(api('app-home'))).json()).home.projects.count).toBe(granted?2:1);
     expect((await (await person.r.get(api('get-notification-count'))).json()).unread_count).toBe(granted?2:1);
     expect((await person.detail(hidden)).status()).toBe(granted?200:404);

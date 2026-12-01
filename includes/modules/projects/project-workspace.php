@@ -236,6 +236,17 @@ function project_workspace_save(array $board, array $user, array $input, array $
                 break;
             case 'settings':
                 $values = ['objective'=>trim((string) ($input['objective'] ?? ''))];
+                if (isset($input['organization_id'])) {
+                    $company = filter_var($input['organization_id'], FILTER_VALIDATE_INT);
+                    if ($company === false || $company < 0 || ($company && !db_fetch_one('SELECT id FROM organizations WHERE id=? AND is_active=1',[$company]))) {
+                        throw new InvalidArgumentException(t('Invalid company.'));
+                    }
+                    if ($locked['organization_id'] && $company !== (int)$locked['organization_id']) {
+                        throw new DomainException(t('Project access changed.'),409);
+                    }
+                    if (!can_user_use_organization($company, $user)) throw new DomainException(t('Access denied.'),403);
+                    $values['organization_id'] = $company ?: null;
+                }
                 if (isset($input['manager_id'])) {
                     $values['manager_id'] = (int) $input['manager_id'];
                     project_workspace_set_role($id, $values['manager_id'], 'manager');

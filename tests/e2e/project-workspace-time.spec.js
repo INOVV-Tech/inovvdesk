@@ -68,6 +68,7 @@ for (const surface of ['work','board']) for (const mobile of [false,true]) {
     for (const button of [linkButton(dialog), logButton(dialog)]) {
       await button.click();
       for (const label of [f.name, f.name+'A', 'Back-end', f.name+'Task']) await expect(form(dialog)).toContainText(label);
+      await expect(form(dialog).locator('[data-time-preview]')).toHaveText([f.name, f.name+'A', 'Back-end', f.name+'Task'].join(' · '));
       await expect(form(dialog).locator('select[name=ticket_mode] option[value=existing]')).toHaveCount(1);
       await expect(desc(dialog)).toHaveValue('Trabalho previsto');
       await desc(dialog).fill('Prévia editada');
@@ -117,7 +118,7 @@ test('@pw029-nascimento origem obrigatória na primeira inserção', async () =>
     for (const table of ['comments','attachments','notifications']) expect(count(table+' WHERE ticket_id='+result.ticket_id)).toBe(0);
   }
 });
-test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async () => {
+test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async ({page}) => {
   const f = await pilot(), id = support(f);
   const old = (await post(f.writer,'ticket',request(f))).ticket_id;
   const choose = (ticket_id) => request(f,{ticket_mode:'existing',ticket_id});
@@ -137,7 +138,21 @@ test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async () => {
   expect(scalar('SELECT organization_id IS NULL FROM tickets WHERE id='+created.ticket_id)).toBe('1');
   expect((await g.writer.post('project-card-ticket',request(g,{ticket_mode:'existing',ticket_id:compatible}))).status()).toBeGreaterThanOrEqual(400);
   expect(active(g)).toBe(created.ticket_id);
-  dbQuery('UPDATE project_boards SET organization_id='+g.org+' WHERE id='+g.a.id);
+  const manager=await as(g.manager);
+  await page.context().addCookies((await manager.r.storageState()).cookies);
+  await page.goto(boardUrl(g.a.id));
+  const settings=page.locator('[data-project-settings]');
+  await settings.locator('summary').click();
+  const company=settings.locator('select[name=organization_id]');
+  await expect(company).toBeVisible();
+  await expect(company.locator('option[value="'+other+'"]')).toHaveCount(0);
+  expect((await manager.form(g.a.id,'settings',{organization_id:String(other)})).status()).toBe(403);
+  expect((await g.writer.form(g.a.id,'settings',{organization_id:String(g.org)})).status()).toBe(403);
+  expect(scalar('SELECT organization_id IS NULL FROM project_boards WHERE id='+g.a.id)).toBe('1');
+  await company.selectOption(String(g.org));
+  await settings.getByRole('button',{name:/salvar projeto|save project/i}).click();
+  await expect.poll(()=>Number(scalar('SELECT organization_id FROM project_boards WHERE id='+g.a.id))).toBe(g.org);
+  expect(scalar('SELECT organization_id IS NULL FROM tickets WHERE id='+created.ticket_id)).toBe('1');
   expect((await post(g.writer,'ticket',request(g,{ticket_mode:'existing',ticket_id:compatible}))).ticket_id).toBe(compatible);
 });
 test('@pw031-dois-dias mesmos lançamentos em cartão e relatório', async ({page}) => {
@@ -262,8 +277,11 @@ test('@pw037-sem-financas navegadores e API sem valores financeiros',async ({pag
   dbQuery('UPDATE users SET cost_rate=7384.39,billable_rate=9467.21 WHERE id='+f.agent.id);
   const r=await post(f.writer,'time',time(f));
   expect(scalar('SELECT cost_rate FROM ticket_time_entries WHERE id='+r.entry_id)).toBe('7384.39');
-  const forbidden= /"(?:billable_rate|cost_rate|price|margin|cost|rate)"\s*:|7384\.39|9467\.21/i;
-  for (const value of [r,await detail(f.writer,f.cardId)]) expect(JSON.stringify(value)).not.toMatch(forbidden);
+  const financials=scalar('SELECT CONCAT_WS("|",billable_rate,ROUND(duration_minutes*billable_rate/60,2),ROUND(duration_minutes*cost_rate/60,2),ROUND(duration_minutes*(billable_rate-cost_rate)/60,2)) FROM ticket_time_entries WHERE id='+r.entry_id).split('|');
+  expect(financials.map(Number)).toEqual([9467.21,3944.67,3076.83,867.84]);
+  const forbidden= /"(?:billable_rate|cost_rate|billable_amount|cost_amount|profit|price|margin|cost|rate)"\s*:|7[., ]?384[.,]39|9[., ]?467[.,]21|3[., ]?944[.,]67|3[., ]?076[.,](?:83|829)|867[.,]84/i;
+  const linked=await post(f.writer,'ticket',request(f));
+  for (const value of [linked,r,await detail(f.writer,f.cardId)]) expect(JSON.stringify(value)).not.toMatch(forbidden);
   for (const surface of ['work','board']) {
     const {dialog}=await open(page,f,surface);
     await expect(dialog.locator('[data-time-total]')).toContainText('25');
@@ -317,6 +335,7 @@ test('@pw039-transferencia frente de origem e destino após arquivar e pausar',a
   };
   await audience();
   dbQuery('UPDATE project_cards SET is_archived=1 WHERE id='+f.cardId);
+  await audience();
   dbQuery('UPDATE project_boards SET workspace_enabled=0 WHERE id='+f.a.id);
   await audience();
   await post(writer,'time',time(f),403);

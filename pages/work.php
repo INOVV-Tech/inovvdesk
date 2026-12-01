@@ -248,19 +248,15 @@ require_once BASE_PATH . '/includes/header.php';
         <div>
             <p class="work-overview-kicker"><?php echo e(t('Projects')); ?></p>
             <h2 class="work-team-title"><?php echo e(t('My cards')); ?></h2>
-            <?php if ((int) ($project_card_summary['count'] ?? 0) > 0): ?>
-                <p class="work-my-cards-meta">
-                    <?php if ((int) ($project_card_summary['overdue_count'] ?? 0) > 0): ?>
-                        <span class="work-my-cards-overdue">
-                            <?php echo (int) $project_card_summary['overdue_count']; ?>
-                            <?php echo e(t('overdue')); ?>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                    <?php endif; ?>
-                    <?php echo (int) ($project_card_summary['count'] ?? 0); ?>
-                    <?php echo e(t('open')); ?>
-                </p>
-            <?php endif; ?>
+            <p class="work-my-cards-meta" <?= empty($project_card_summary['count']) ? 'hidden' : '' ?>>
+                <span class="work-my-cards-overdue" <?= empty($project_card_summary['overdue_count']) ? 'hidden' : '' ?>>
+                    <span data-work-overdue-count><?= (int) ($project_card_summary['overdue_count'] ?? 0) ?></span>
+                    <?= e(t('overdue')) ?>
+                </span>
+                <span data-work-count-separator aria-hidden="true" <?= empty($project_card_summary['overdue_count']) ? 'hidden' : '' ?>>·</span>
+                <span data-work-open-count><?= (int) ($project_card_summary['count'] ?? 0) ?></span>
+                <?= e(t('open')) ?>
+            </p>
         </div>
         <?php if (!empty($project_card_summary['has_workspace'])): ?>
             <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-work-expand data-collapse="<?= e(t('Show preview')) ?>" aria-expanded="false"><?= e(t('View all cards')) ?></button>

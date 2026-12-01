@@ -317,16 +317,21 @@ function can_user_use_organization($organization_id, $user = null): bool
         return false;
     }
 
+    $allowed = user_selectable_organization_ids($user);
+    return $allowed === null || in_array($organization_id, $allowed, true);
+}
+
+/** Null denotes access to all organizations, including for the company selector. */
+function user_selectable_organization_ids(array $user): ?array
+{
     if (($user['role'] ?? '') === 'admin') {
-        return true;
+        return null;
     }
-
-    $permissions = get_user_permissions((int) $user['id']) ?? [];
+    $permissions = get_user_permissions((int)$user['id']) ?? [];
     if (($user['role'] ?? '') === 'agent' && ($permissions['ticket_scope'] ?? 'own') === 'all') {
-        return true;
+        return null;
     }
-
-    return in_array($organization_id, get_user_organization_ids((int) $user['id']), true);
+    return get_user_organization_ids((int)$user['id']);
 }
 
 /**
