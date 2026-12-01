@@ -4,7 +4,10 @@ const { execFileSync } = require('child_process');
 const { chromium } = require('@playwright/test');
 const {
   repoRoot,
+  runId,
   tmpDir,
+  workspaceMarker,
+  removeTestWorkspace,
   network,
   dbContainer,
   webContainer,
@@ -18,6 +21,7 @@ function run(command, args, options = {}) {
   return execFileSync(command, args, {
     cwd: options.cwd || repoRoot,
     encoding: 'utf8',
+    input: options.input,
     stdio: options.stdio || ['ignore', 'pipe', 'pipe']
   });
 }
@@ -41,19 +45,18 @@ function buildPhpImageIfMissing() {
     return;
   } catch (_) {}
 
-  const dockerfile = path.join('/tmp', `${phpImage}.Dockerfile`);
-  fs.writeFileSync(
-    dockerfile,
-    [
-      'FROM php:8.2-apache',
-      'RUN apt-get update \\',
-      ' && apt-get install -y --no-install-recommends libzip-dev \\',
-      ' && docker-php-ext-install pdo_mysql mysqli zip \\',
-      ' && rm -rf /var/lib/apt/lists/*',
-      ''
-    ].join('\n')
-  );
-  docker(['build', '-t', phpImage, '-f', dockerfile, '/tmp'], { stdio: 'inherit' });
+  const dockerfile = [
+    'FROM php:8.2-apache',
+    'RUN apt-get update \\',
+    ' && apt-get install -y --no-install-recommends libzip-dev \\',
+    ' && docker-php-ext-install pdo_mysql mysqli zip \\',
+    ' && rm -rf /var/lib/apt/lists/*',
+    ''
+  ].join('\n');
+  docker(['build', '-t', phpImage, '-'], {
+    input: dockerfile,
+    stdio: ['pipe', 'inherit', 'inherit']
+  });
 }
 
 function waitForDb() {
@@ -189,21 +192,16 @@ async function saveAdminStorageState() {
 
 module.exports = async function globalSetup() {
   cleanupExisting();
-  fs.rmSync(tmpDir, { recursive: true, force: true });
-  run('rsync', [
-    '-a',
-    '--exclude', '.git',
-    '--exclude', 'config.php',
-    '--exclude', 'uploads',
-    '--exclude', 'storage',
-    '--exclude', 'backups',
-    '--exclude', 'node_modules',
-    '--exclude', 'test-results',
-    '--exclude', 'playwright-report',
-    '--exclude', 'tests/e2e/.auth',
-    `${repoRoot}/`,
-    `${tmpDir}/`
-  ]);
+  removeTestWorkspace();
+  fs.mkdirSync(tmpDir, { recursive: true });
+  fs.writeFileSync(workspaceMarker, runId);
+  const excluded = new Set(['.git', 'config.php', 'uploads', 'storage', 'backups',
+    'node_modules', 'test-results', 'playwright-report']);
+  fs.cpSync(repoRoot, tmpDir, {
+    recursive: true,
+    filter: source => !excluded.has(path.basename(source))
+      && source !== path.join(repoRoot, 'tests/e2e/.auth')
+  });
 
   buildPhpImageIfMissing();
   docker(['network', 'create', network], { stdio: 'ignore' });

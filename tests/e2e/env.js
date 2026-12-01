@@ -1,14 +1,26 @@
 const path = require('path');
+const os = require('os');
+const fs = require('fs');
 
 const repoRoot = path.resolve(__dirname, '../..');
 const runId = process.env.E2E_RUN_ID || 'foxdesk-e2e';
 const port = Number(process.env.E2E_PORT || 8090);
 const baseURL = process.env.E2E_BASE_URL || `http://127.0.0.1:${port}`;
-const tmpDir = process.env.E2E_TMP_DIR || `/tmp/${runId}`;
+const tmpDir = path.resolve(process.env.E2E_TMP_DIR || path.join(os.tmpdir(), runId));
+const workspaceMarker = path.join(tmpDir, '.foxdesk-e2e-workspace');
 const network = `${runId}-net`;
 const dbContainer = `${runId}-db`;
 const webContainer = `${runId}-web`;
 const phpImage = process.env.E2E_PHP_IMAGE || 'foxdesk-e2e-php';
+
+function removeTestWorkspace() {
+  if (!fs.existsSync(tmpDir)) return;
+  if (fs.lstatSync(tmpDir).isSymbolicLink() || !fs.existsSync(workspaceMarker)
+      || fs.readFileSync(workspaceMarker, 'utf8') !== runId) {
+    throw new Error(`Refusing to remove an unowned test workspace: ${tmpDir}`);
+  }
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
 
 const admin = {
   email: process.env.E2E_ADMIN_EMAIL || 'admin@example.test',
@@ -21,6 +33,8 @@ module.exports = {
   port,
   baseURL,
   tmpDir,
+  workspaceMarker,
+  removeTestWorkspace,
   network,
   dbContainer,
   webContainer,

@@ -1,6 +1,5 @@
-const fs = require('fs');
 const { execFileSync } = require('child_process');
-const { tmpDir, network, dbContainer, webContainer } = require('./env');
+const { network, dbContainer, webContainer, removeTestWorkspace } = require('./env');
 
 function docker(args) {
   try {
@@ -15,5 +14,5 @@ module.exports = async function globalTeardown() {
 
   docker(['rm', '-f', webContainer, dbContainer]);
   docker(['network', 'rm', network]);
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeTestWorkspace();
 };
