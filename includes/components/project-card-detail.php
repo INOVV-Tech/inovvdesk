@@ -47,6 +47,21 @@ function project_render_card_detail_modal(array $agents = []): void
                 </div>
 
                 <div class="project-card-detail-meta" data-project-card-detail-meta></div>
+                <button type="button" class="fd-button fd-button--secondary" data-complete-task hidden><?= e(t('Complete task')) ?></button>
+                <section data-project-completion hidden>
+                    <h4><?= e(t('Log time or enter a reason to complete this task.')) ?></h4>
+                    <button class="fd-button fd-button--primary" type="button" data-completion-time><?= e(t('Log time')) ?></button>
+                    <button class="fd-button fd-button--secondary" type="button" data-completion-reason><?= e(t('Complete with reason')) ?></button>
+                    <form hidden>
+                        <label><?= e(t('Reason')) ?><textarea name="justification" required maxlength="500" class="form-textarea"></textarea></label>
+                        <button class="fd-button fd-button--primary" type="submit"><?= e(t('Confirm')) ?></button>
+                    </form>
+                    <button class="fd-button fd-button--secondary" type="button" data-completion-back><?= e(t('Back')) ?></button>
+                    <p role="alert"></p>
+                </section>
+                <section hidden data-project-history data-completed="<?= e(t('Task completed')) ?>" data-reopened="<?= e(t('Task reopened')) ?>" data-time_deleted="<?= e(t('Time entry deleted.')) ?>">
+                    <h4><?= e(t('History')) ?></h4><ul></ul>
+                </section>
                 <section class="project-card-detail-section" data-project-time hidden
                          data-invalid-minutes="<?= e(t('Minutes must be a positive integer.')) ?>"
                          data-save-error="<?= e(t('Could not save this work. Please try again.')) ?>"

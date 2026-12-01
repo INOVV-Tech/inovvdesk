@@ -50,3 +50,4 @@ require_once __DIR__ . '/projects/project-lists.php';
 require_once __DIR__ . '/projects/project-cards.php';
 require_once __DIR__ . '/projects/project-workspace.php';
 require_once __DIR__ . '/projects/project-card-time.php';
+require_once __DIR__ . '/projects/project-completion.php';

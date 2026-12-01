@@ -91,13 +91,7 @@ function project_list_update(int $list_id, string $name): bool
 
 function project_list_delete(int $list_id): bool
 {
-    $list_id = project_board_normalize_id($list_id);
-    if ($list_id <= 0 || !project_list_get($list_id)) {
-        return false;
-    }
-
-    db_delete('project_lists', 'id = ?', [$list_id]);
-    return true;
+    return project_delete_object('list', $list_id);
 }
 
 function project_list_belongs_to_board(int $list_id, int $board_id): bool

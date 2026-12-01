@@ -44,8 +44,8 @@ function project_workspace_migrate(PDO $pdo): void
         }
     }
     $schema = file_get_contents(dirname(__DIR__, 2) . '/schema.sql');
-    preg_match_all('/^CREATE TABLE IF NOT EXISTS project_(?:fronts|front_members|deliveries|documents|blockers|card_ticket_links|card_operations) \(.*?^\) ENGINE=[^;]+;/ms', $schema, $statements);
-    if (count($statements[0]) !== 7) {
+    preg_match_all('/^CREATE TABLE IF NOT EXISTS project_(?:fronts|front_members|deliveries|documents|blockers|card_ticket_links|card_operations|card_history) \(.*?^\) ENGINE=[^;]+;/ms', $schema, $statements);
+    if (count($statements[0]) !== 8) {
         throw new RuntimeException('Project workspace schema is incomplete.');
     }
     foreach ($statements[0] as $statement) {

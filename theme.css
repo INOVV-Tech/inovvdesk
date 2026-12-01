@@ -8577,6 +8577,7 @@ body.ticket-timeline-open {
   display: none;
 }
 
+[data-project-completion] [hidden], [data-project-completion][hidden], [data-complete-task][hidden],
 [data-project-time] [hidden], [data-project-time][hidden] { display: none; }
 [data-project-time-form] label { display: grid; gap: .25rem; margin-block: .5rem; }
 
@@ -9541,7 +9542,7 @@ body.ticket-timeline-open {
 
 /* Touch devices cannot drag & drop: the per-card move select
    becomes the primary move control. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 767px) {
   .project-mobile-move {
     display: block;
     width: 100%;

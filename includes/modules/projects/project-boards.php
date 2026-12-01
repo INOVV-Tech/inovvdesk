@@ -240,21 +240,5 @@ function project_board_set_archived(int $board_id, bool $archived): bool
 
 function project_board_delete(int $board_id): bool
 {
-    $board_id = project_board_normalize_id($board_id);
-    if ($board_id <= 0 || !project_board_get($board_id)) {
-        return false;
-    }
-
-    $db = get_db();
-    $db->beginTransaction();
-    try {
-        // Remove child cards first. Their composite keys protect the workstream and delivery.
-        db_delete('project_cards', 'board_id = ?', [$board_id]);
-        db_delete('project_boards', 'id = ?', [$board_id]);
-        $db->commit();
-        return true;
-    } catch (Throwable $e) {
-        $db->rollBack();
-        throw $e;
-    }
+    return project_delete_object('board', $board_id);
 }

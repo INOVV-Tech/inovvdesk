@@ -321,7 +321,7 @@ function ensure_project_workspace_schema(): bool
 {
     if (!column_exists('project_boards', 'workspace_enabled') || !table_exists('project_blockers')
         || !column_exists('tickets', 'audience') || !column_exists('ticket_time_entries', 'audience')
-        || !table_exists('project_card_ticket_links') || !table_exists('project_card_operations')) {
+        || !table_exists('project_card_ticket_links') || !table_exists('project_card_operations') || !table_exists('project_card_history')) {
         require_once __DIR__ . '/workspace-migration.php';
         project_workspace_migrate(get_db());
     }

@@ -207,8 +207,12 @@ function api_project_board_delete()
     $id = project_board_normalize_id($input['id'] ?? 0);
 
     api_project_board_permission($id);
-    if (!project_board_delete($id)) {
-        api_error('Project not found', 404);
+    try {
+        if (!project_board_delete($id)) {
+            api_error('Project not found', 404);
+        }
+    } catch (DomainException $error) {
+        api_error($error->getMessage(), $error->getCode());
     }
 
     api_success();
@@ -256,8 +260,12 @@ function api_project_list_delete()
     $id = project_board_normalize_id($input['id'] ?? 0);
 
     api_project_board_permission((int) (project_list_get($id)['board_id'] ?? 0));
-    if (!project_list_delete($id)) {
-        api_error('List not found', 404);
+    try {
+        if (!project_list_delete($id)) {
+            api_error('List not found', 404);
+        }
+    } catch (DomainException $error) {
+        api_error($error->getMessage(), $error->getCode());
     }
 
     api_success();
@@ -339,23 +347,20 @@ function api_project_card_move()
 {
     api_project_require_staff_post();
 
-    $input = get_json_input();
-    $card_id = project_board_normalize_id($input['card_id'] ?? 0);
-    $to_list_id = project_board_normalize_id($input['to_list_id'] ?? 0);
-    $order = is_array($input['order'] ?? null) ? $input['order'] : [];
-
-    $card = api_project_card_permission($card_id);
-    foreach ($order as $ordered_id) {
-        $other = api_project_card_permission((int) $ordered_id);
-        if ((int) $other['id'] !== $card_id && ((int) $other['board_id'] !== (int) $card['board_id'] || (int) $other['list_id'] !== $to_list_id)) {
-            api_error('Invalid move');
-        }
+    try {
+        $result = project_confirm_movement(get_json_input(), current_user());
+    } catch (ProjectCompletionRequired $error) {
+        http_response_code(409);
+        header('Content-Type: application/json');
+        echo json_encode(['success'=>false,'completion_required'=>true,'error'=>$error->getMessage()]);
+        exit;
+    } catch (DomainException $error) {
+        api_error($error->getMessage(), $error->getCode());
+    } catch (Throwable $error) {
+        error_log('Project movement: ' . $error->getMessage());
+        api_error(t('Could not save this work. Please try again.'),500);
     }
-    if (!project_card_move($card_id, $to_list_id, $order)) {
-        api_error('Invalid move');
-    }
-
-    api_success();
+    api_success($result);
 }
 
 /**
@@ -370,8 +375,12 @@ function api_project_card_delete()
     $id = project_board_normalize_id($input['id'] ?? 0);
 
     api_project_card_permission($id);
-    if (!project_card_delete($id)) {
-        api_error('Card not found', 404);
+    try {
+        if (!project_card_delete($id)) {
+            api_error('Card not found', 404);
+        }
+    } catch (DomainException $error) {
+        api_error($error->getMessage(), $error->getCode());
     }
 
     api_success();

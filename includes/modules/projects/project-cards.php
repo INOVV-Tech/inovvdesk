@@ -477,7 +477,11 @@ function project_card_move(int $card_id, int $to_list_id, array $order): bool
         return false;
     }
 
-    db_update('project_cards', ['list_id' => $to_list_id], 'id = ?', [$card_id]);
+    $position = $card['sort_order'];
+    if (!$order && (int)$card['list_id'] !== $to_list_id) {
+        $position = project_card_next_sort_order($to_list_id);
+    }
+    db_update('project_cards', ['list_id' => $to_list_id, 'sort_order' => $position], 'id = ?', [$card_id]);
 
     $position = 1;
     foreach ($order as $ordered_card_id) {
@@ -487,10 +491,10 @@ function project_card_move(int $card_id, int $to_list_id, array $order): bool
         }
         // Only renumber cards that belong to the target list of the same board.
         $ordered_card = project_card_get($ordered_card_id);
-        if (!$ordered_card || (int) ($ordered_card['board_id'] ?? 0) !== $board_id) {
+        if (!$ordered_card || (int)$ordered_card['list_id'] !== $to_list_id || (int)$ordered_card['board_id'] !== $board_id) {
             continue;
         }
-        db_update('project_cards', ['list_id' => $to_list_id, 'sort_order' => $position], 'id = ?', [$ordered_card_id]);
+        db_update('project_cards', ['sort_order' => $position], 'id = ?', [$ordered_card_id]);
         $position++;
     }
 
@@ -499,13 +503,7 @@ function project_card_move(int $card_id, int $to_list_id, array $order): bool
 
 function project_card_delete(int $card_id): bool
 {
-    $card_id = project_board_normalize_id($card_id);
-    if ($card_id <= 0 || !project_card_get($card_id)) {
-        return false;
-    }
-
-    db_delete('project_cards', 'id = ?', [$card_id]);
-    return true;
+    return project_delete_object('card', $card_id);
 }
 
 function project_card_belongs_to_board(int $card_id, int $board_id): bool
@@ -986,6 +984,9 @@ function project_card_detail_model(int $card_id): ?array
         'card' => $card,
         'time' => function_exists('project_card_time_model') && table_exists('project_card_ticket_links')
             ? project_card_time_model($card, $board, current_user()) : null,
+        'history' => table_exists('project_card_history') ? project_card_history($card_id,current_user()) : [],
+        'final_list_id' => $card['workspace_enabled'] && !$board['is_archived'] && !$card['is_archived']
+            ? (int)(db_fetch_one('SELECT id FROM project_lists WHERE board_id=? AND is_done=1',[$card['board_id']])['id'] ?? 0) : 0,
         'actions' => ['can_execute' => in_array(project_workspace_role($board), ['manager','contributor'], true)],
         'blockers' => $card['workspace_enabled'] ? project_workspace_card_blockers($card_id) : [],
         'assignee_options' => $card['workspace_enabled'] ? project_assignee_options_for_board($board['id']) : [],
@@ -1069,10 +1070,11 @@ function project_card_due_alert_candidates(int $soon_minutes = 30): array
     $soon_minutes = max(1, min(1440, $soon_minutes));
 
     $archived_guard = project_card_archived_column_exists() ? ' AND pc.is_archived = 0' : '';
-    $scoped = "FROM project_cards pc
-               JOIN project_boards pb ON pb.id = pc.board_id
-               WHERE pb.is_archived = 0 AND pc.assignee_id IS NOT NULL AND pc.assignee_id > 0"
-        . $archived_guard;
+    $pilot = column_exists('project_lists','is_done');
+    $scoped = "FROM project_cards pc JOIN project_boards pb ON pb.id=pc.board_id "
+        . ($pilot ? 'JOIN project_lists pl ON pl.id=pc.list_id ' : '')
+        . 'WHERE pb.is_archived=0 AND pc.assignee_id IS NOT NULL AND pc.assignee_id>0'
+        . ($pilot ? ' AND (pb.workspace_enabled=0 OR pl.is_done=0)' : '') . $archived_guard;
 
     $due_soon = db_fetch_all(
         'SELECT pc.*, pb.name AS board_name '

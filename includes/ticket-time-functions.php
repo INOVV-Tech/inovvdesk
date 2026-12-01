@@ -542,15 +542,23 @@ function update_time_entry($entry_id, $data) {
         return false;
     }
     try {
-        // db_update returns rowCount which can be 0 even on success (no changes)
-        // We need to verify the entry exists and run the update
-        $entry = db_fetch_one("SELECT id FROM ticket_time_entries WHERE id = ?", [$entry_id]);
-        if (!$entry) {
+        $entry = db_fetch_one('SELECT * FROM ticket_time_entries WHERE id=?', [$entry_id]);
+        if (!$entry) return false;
+        if (($entry['audience'] ?? 'support') !== 'project_internal') {
+            db_update('ticket_time_entries',$data,'id=?',[$entry_id]);
+            return true;
+        }
+        [$board,$card] = project_movement_locks((int)$entry['project_card_id'], false);
+        $entry = db_fetch_one('SELECT * FROM ticket_time_entries WHERE id=? FOR UPDATE',[$entry_id]);
+        if (!$card || !$entry || !project_can_correct_time($entry,$board,current_user())) {
+            get_db()->rollBack();
             return false;
         }
-        db_update('ticket_time_entries', $data, 'id = ?', [$entry_id]);
-        return true; // Query executed successfully
-    } catch (Exception $e) {
+        db_update('ticket_time_entries',$data,'id=?',[$entry_id]);
+        get_db()->commit();
+        return true;
+    } catch (Throwable $e) {
+        if (get_db()->inTransaction()) get_db()->rollBack();
         return false;
     }
 }
@@ -562,9 +570,29 @@ function delete_time_entry($entry_id) {
     if (!ticket_time_table_exists()) {
         return false;
     }
+    $pdo = get_db();
     try {
-        return db_delete('ticket_time_entries', 'id = ?', [$entry_id]);
-    } catch (Exception $e) {
+        $original = db_fetch_one('SELECT * FROM ticket_time_entries WHERE id=?',[$entry_id]);
+        if (!$original) return false;
+        if (($original['audience'] ?? 'support') !== 'project_internal') {
+            return db_delete('ticket_time_entries', 'id = ?', [$entry_id]);
+        }
+        ensure_project_workspace_schema();
+        $actor = current_user();
+        [$board,$card] = project_movement_locks((int)$original['project_card_id'], false);
+        $entry = db_fetch_one('SELECT * FROM ticket_time_entries WHERE id=? FOR UPDATE',[$entry_id]);
+        if (!$entry || !$card || !project_can_correct_time($entry,$board,$actor)) {
+            $pdo->rollBack();
+            return false;
+        }
+        db_insert('project_card_history', ['kind'=>'time_deleted','card_id'=>$card['id'],'entry_id'=>$entry['id'],
+            'ticket_id'=>$entry['ticket_id'],'minutes'=>$entry['duration_minutes'],'front_id_at_entry'=>$entry['front_id_at_entry'],
+            'actor_id'=>$actor['id']]);
+        if (!db_delete('ticket_time_entries','id=?',[$entry_id])) throw new RuntimeException('Time entry disappeared.');
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         return false;
     }
 }

@@ -911,7 +911,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // For now, just delete the time entry using the function
             require_once BASE_PATH . '/includes/ticket-time-functions.php';
             if (delete_time_entry($entry_id)) {
-                log_activity($ticket_id, $user['id'], 'time_deleted', "Deleted time entry (" . format_duration_minutes($entry['duration_minutes'] ?? 0) . ")");
+                if (($entry['audience'] ?? 'support') !== 'project_internal') {
+                    log_activity($ticket_id, $user['id'], 'time_deleted', "Deleted time entry (" . format_duration_minutes($entry['duration_minutes'] ?? 0) . ")");
+                }
                 flash(t('Time entry deleted.'), 'success');
             } else {
                 flash(t('Failed to delete time entry.'), 'error');
@@ -957,7 +959,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     if (update_time_entry($entry_id, $update_data)) {
-                        log_activity($ticket_id, $user['id'], 'time_updated', "Updated time entry to " . format_duration_minutes($duration_minutes));
+                        if (($entry['audience'] ?? 'support') !== 'project_internal') {
+                            log_activity($ticket_id, $user['id'], 'time_updated', "Updated time entry to " . format_duration_minutes($duration_minutes));
+                        }
                         flash(t('Time entry updated.'), 'success');
                     } else {
                         flash(t('Failed to update time entry.'), 'error');

@@ -903,3 +903,20 @@ CREATE TABLE IF NOT EXISTS project_card_operations (
     PRIMARY KEY (actor_id,operation_id),
     FOREIGN KEY (actor_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS project_card_history (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    card_id INT NOT NULL,
+    actor_id INT NOT NULL,
+    kind ENUM('completed','reopened','time_deleted') NOT NULL,
+    front_id_at_entry INT NULL,
+    reason TEXT NULL,
+    entry_id INT NULL,
+    ticket_id INT NULL,
+    minutes INT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (card_id,created_at),
+    UNIQUE KEY (entry_id),
+    INDEX (ticket_id),
+    FOREIGN KEY (card_id) REFERENCES project_cards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

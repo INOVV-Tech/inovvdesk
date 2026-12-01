@@ -518,11 +518,19 @@ function update_ticket($id, $data) {
  * Delete ticket
  */
 function delete_ticket($id) {
-    // Delete related records first
+    $pdo = get_db();
+    $pdo->beginTransaction();
     try {
-        db_delete('comments', 'ticket_id = ?', [$id]);
-        db_delete('attachments', 'ticket_id = ?', [$id]);
-        db_delete('activity_log', 'ticket_id = ?', [$id]);
+        $ticket = db_fetch_one('SELECT * FROM tickets WHERE id=? FOR UPDATE',[$id]);
+        if (!$ticket || (project_origin_schema_available('ticket_time_entries')
+            && (db_fetch_one("SELECT 1 FROM ticket_time_entries WHERE ticket_id=? AND (project_card_id IS NOT NULL OR ?='project_internal') LIMIT 1",[$id,$ticket['audience'] ?? 'support'])
+                || (table_exists('project_card_history') && db_fetch_one('SELECT 1 FROM project_card_history WHERE ticket_id=? LIMIT 1',[$id]))))) {
+            $pdo->rollBack();
+            return false;
+        }
+        foreach (['comments','attachments','activity_log'] as $table) {
+            if (table_exists($table)) db_delete($table, 'ticket_id = ?', [$id]);
+        }
         if (ticket_time_table_exists()) {
             db_delete('ticket_time_entries', 'ticket_id = ?', [$id]);
         }
@@ -532,11 +540,13 @@ function delete_ticket($id) {
         if (function_exists('ticket_participants_table_exists') && ticket_participants_table_exists()) {
             db_delete('ticket_participants', 'ticket_id = ?', [$id]);
         }
-    } catch (Exception $e) {
-        // Ignore if tables don't exist
+        $deleted = db_delete('tickets', 'id = ?', [$id]);
+        $pdo->commit();
+        return $deleted;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        return false;
     }
-
-    return db_delete('tickets', 'id = ?', [$id]);
 }
 
 /**

@@ -232,44 +232,72 @@ Concluída no lote S4.
 **C43** - No arraste, no seletor móvel e via API, mover à coluna final sem horas do próprio cartão exige uma decisão e mantém a coluna original. Horas avulsas e horas de outro cartão no mesmo ticket não satisfazem a regra. Na tela aparecem Registrar tempo, Concluir com justificativa e Voltar (AC 26).
 Proof: `npm run e2e -- --grep "@pw043-conclusao"`
 
+Concluída no lote S5.
+
 **C44** - Concluir com “Duplicada, tratada no cartão original” registra texto, autor e data com zero lançamentos. Texto vazio ou só espaços conserva a tarefa na origem e cria zero justificativas (AC 27).
 Proof: `npm run e2e -- --grep "@pw044-justificativa"`
+
+Concluída no lote S5.
 
 **C45** - Com 25 minutos próprios, mover para a coluna configurada is_done conclui uma vez, inclusive após renomeá-la. Uma coluna comum chamada “Concluído” continua ativa. A conclusão deixa os mesmos 25 minutos (AC 28).
 Proof: `npm run e2e -- --grep "@pw045-coluna-final"`
 
+Concluída no lote S5.
+
 **C46** - Cancelar pela interface ou falhar ao concluir restaura a coluna de origem depois de recarregar, no arraste e no seletor móvel. Se a conclusão incluía ticket, lançamento ou justificativa, a falha também desfaz os registros da tentativa (AC 24, 29).
 Proof: `npm run e2e -- --grep "@pw046-voltar"`
+
+Concluída no lote S5.
 
 **C47** - Partindo de um cartão sem vínculo e sem horas, confirmar 25 minutos e concluir na mesma ação persiste um ticket, um vínculo, um lançamento e a coluna final juntos. Repetir a confirmação após perda da resposta preserva IDs, coluna e total (AC 22, 26, Landing).
 Proof: `npm run e2e -- --grep "@pw047-concluir-com-tempo"`
 
+Concluída no lote S5.
+
 **C48** - Uma tarefa própria com prazo de alerta aparece uma vez em Trabalho e nos candidatos a aviso. Concluir a remove de ambos, reabrir a inclui novamente e conserva todas as horas e o histórico anterior (AC 30).
 Proof: `npm run e2e -- --grep "@pw048-reabertura"`
+
+Concluída no lote S5.
 
 **C49** - Com 25 minutos registrados, arquivar conserva os 25 nos relatórios autorizados. Excluir definitivamente cartão, coluna, projeto ou ticket que removeria horas ou sua origem é recusado. A confirmação identifica o objeto, e a interface oferece arquivar onde essa operação existe (AC 31).
 Proof: `npm run e2e -- --grep "@pw049-protecao-historico"`
 
+Concluída no lote S5.
+
 **C50** - No período com 25 minutos em Back-end e 35 em Implantação, a Geral retorna projeto 60 e frentes 25/35. Somar pela data trabalhada exclui os 5 avulsos, o lançamento do outro projeto e o da véspera. Um lançamento adicional de 7 sem frente eleva o total a 67 e aparece em “Sem frente” (AC 32).
 Proof: `npm run e2e -- --grep "@pw050-periodo"`
+
+Concluída no lote S5.
 
 **C51** - O mesmo cartão registra 25 em Back-end e 35 em Implantação. Antes e depois de arquivar, o gestor das duas frentes lê 25/35 e 60 no projeto. Quem só lê Implantação vê 35, inclusive no detalhe do cartão, com zero dados exclusivos de Back-end (AC 33, 35–36).
 Proof: `npm run e2e -- --grep "@pw051-frente-historica"`
 
+Concluída no lote S5.
+
 **C52** - Excluir os únicos 25 minutos pela tela do ticket ou pelo ajuste do relatório mantém a conclusão e reduz o período em 25. Em cada caminho ficam zero minutos e um evento interno com IDs do cartão e lançamento, minutos, frente histórica, autor e data. Nenhuma justificativa é acrescentada e só quem lê a origem vê o evento (AC 37).
 Proof: `npm run e2e -- --grep "@pw052-exclusao-horas"`
+
+Concluída no lote S5.
 
 **C53** - Uma falha controlada entre registrar a exclusão e remover o lançamento mantém os 25 minutos e zero eventos de exclusão confirmados. A correção exige simultaneamente a permissão de horas do helpdesk e acesso à origem (AC 37, Assumptions, Landing).
 Proof: `npm run e2e -- --grep "@pw053-falha-exclusao"`
 
+Concluída no lote S5.
+
 **C54** - O POST project-card-move devolve 200 em movimento confirmado, 400 para entrada inválida, 403 para leitor sem direito de executar, 404 para cartão oculto/inexistente e 409 quando faltam horas ou justificativa para concluir. Conferir coluna e ordem persistidas (Surface, AC 26–29).
 Proof: `npm run e2e -- --grep "@pw054-respostas-mover"`
+
+Concluída no lote S5.
 
 **C55** - Em ações JSON de vínculo, apontamento e movimento e nos formulários de projeto, entregas, membros, impedimentos e documentos, zero alterações são possíveis sem POST com sessão autorizada e CSRF válido. Exercitar cada família pelo roteador ou formulário de produção e conferir o estado no banco isolado (Surface).
 Proof: `npm run e2e -- --grep "@pw055-escritas-web"`
 
+Concluída no lote S5.
+
 **C56** - No mesmo projeto com duas frentes e “Homologar integração”, a coordenação encontra entrega, data, credencial pendente e responsável pela cobrança. O agente encontra a sexta tarefa em Trabalho, registra 25 e conclui. A coordenação lê os mesmos 25 no período. Executar o percurso integrado de ponta a ponta (aceite conjunto).
 Proof: `npm run e2e -- --grep "@pw056-percurso"`
+
+Concluída no lote S5.
 
 ## Coverage
 
@@ -356,6 +384,12 @@ Cada par consecutivo também ultrapassa o limite, já descontados os caminhos re
 - S4 concluiu C28–C42. Os 22 cenários do lote e os 27 cenários de regressão de S1–S3 passaram no MariaDB descartável. As provas de interface exercitaram Trabalho e Quadro em duas larguras. Uma falha entre criar o ticket e inserir a hora deixou zero registros e preservou a data, os minutos e a descrição. Duas confirmações concorrentes resultaram em um ticket, um vínculo e dois lançamentos.
 - S5 começa em C43. A confirmação de S4 em `project-card-time.php` prepara o esquema antes da transação, bloqueia projeto e cartão nessa ordem, registra o conteúdo e o resultado por ator e chama `add_manual_time_entry` com a origem histórica. A conclusão com tempo em S5 precisa entrar na mesma confirmação e no mesmo commit de banco. O replay revalida o acesso às frentes que contribuíram para o resultado original.
 - Os critérios aprovados foram mantidos. A seleção de ticket de suporte usa o ID. Ao mudar a frente de um ticket interno, o próximo apontamento cria um ticket com a nova origem para que alterações futuras de membros preservem a audiência de cada frente. O campo de data do formulário usa o controle nativo, que aceita digitação em desktop e celular.
+
+- S5 concluiu C43–C56. Os 18 cenários passaram em MariaDB e Chromium locais. A mesma confirmação enviada por duas sessões do agente gravou um ticket, um vínculo, um lançamento e uma conclusão. No navegador, repetir depois de perder a resposta devolveu os mesmos IDs.
+- Pelo ticket e pelo relatório, a exclusão dos únicos 25 minutos conservou a tarefa concluída e registrou um evento visível à frente de origem. A falha induzida após inserir o evento preservou as horas e desfez o evento. O percurso da sexta tarefa terminou com os mesmos 25 minutos na Geral.
+- A confirmação da conclusão utiliza a transação do apontamento de S4. O histórico de conclusão, reabertura e exclusão usa a tabela `project_card_history`. O seletor de movimento aparece com ponteiro de toque ou largura até 767 px. Na prova de resposta perdida, o navegador captura o JSON do reenvio antes de recarregar o Quadro para permitir a comparação integral.
+- As 49 regressões de C1–C42 passaram após nova instalação local. A verificação independente tem como base `c50661ed59526c1156bd881baa982d625a509c63` e abrange os 56 critérios nos cinco lotes. O teste com pessoas permanece para o piloto.
+- Os 23 contratos suplementares de projetos, tickets, relatórios, Trabalho e idioma passaram. O contrato de inventário monolítico falha tanto neste lote como na base `c50661e`: `pages/admin/users.php` tem 2.803 linhas e o limite do contrato é 2.450.
 
 <details>
 <summary>Base de medição por grupo</summary>

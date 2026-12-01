@@ -116,7 +116,7 @@ function project_card_resolve_work_ticket(array $card, array $board, array $acto
     return (int)$ticket['id'];
 }
 
-function project_card_confirm_work(string $action, array $input, array $actor): array
+function project_card_confirm_work(string $action, array $input, array $actor, ?array $move = null): array
 {
     $key = $input['operation_id'] ?? null;
     $raw_id = $input['card_id'] ?? null;
@@ -131,13 +131,9 @@ function project_card_confirm_work(string $action, array $input, array $actor): 
         ensure_user_billable_rate_column();
         ensure_agent_client_billable_rates_table();
     }
-    $parent = db_fetch_one('SELECT board_id FROM project_cards WHERE id=?', [$card_id]);
     $pdo = get_db();
-    $pdo->beginTransaction();
     try {
-        // Project administration also locks board then card. Concurrent writers can share the board lock.
-        $board = $parent ? db_fetch_one('SELECT * FROM project_boards WHERE id=? LOCK IN SHARE MODE', [$parent['board_id']]) : null;
-        $card = $board ? db_fetch_one('SELECT * FROM project_cards WHERE id=? AND board_id=? FOR UPDATE', [$card_id, $board['id']]) : null;
+        [$board,$card] = project_movement_locks($card_id, $move !== null);
         if (!$card || !project_can_read_front($board, (int)$card['front_id'], $actor)) {
             throw new DomainException(t('Card not found.'), 404);
         }
@@ -146,6 +142,7 @@ function project_card_confirm_work(string $action, array $input, array $actor): 
             throw new DomainException(t('Access denied.'), 403);
         }
         $work = project_card_work_input($action, $input);
+        if ($move !== null) $work['move'] = $move;
         $hash = hash('sha256', json_encode($work, JSON_THROW_ON_ERROR));
         $identity = [(int)$actor['id'], $key];
         db_query('INSERT INTO project_card_operations(actor_id,operation_id,content_hash) VALUES (?,?,?)
@@ -186,6 +183,10 @@ function project_card_confirm_work(string $action, array $input, array $actor): 
             $entries = project_card_time_entries($card_id, $actor);
             $result += ['entry_id'=>(int)$entry_id,'total_minutes'=>array_sum(array_column($entries, 'duration_minutes'))];
             $fronts = array_values(array_unique(array_column($entries, 'front_id_at_entry')));
+        }
+        if ($move !== null) {
+            project_apply_movement($board, $card, $actor, $move, true);
+            $result['list_id'] = $move['to_list_id'];
         }
         $saved = ['fronts'=>$fronts,'result'=>$result];
         db_query('UPDATE project_card_operations SET result_json=? WHERE actor_id=? AND operation_id=?',

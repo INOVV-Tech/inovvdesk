@@ -27,6 +27,10 @@
     var timeOpener = null;
     var operationId = null;
     var timeModel = null;
+    var completion = modal.querySelector('[data-project-completion]');
+    var completeButton = modal.querySelector('[data-complete-task]');
+    var pendingMove = null;
+    var completeWithTime = false;
     var changedWorkCard = false;
     var assigneeSelect = modal.querySelector('[data-project-card-assignee-select]');
     var initialAssignees = assigneeSelect.innerHTML;
@@ -83,6 +87,11 @@
 
     function openCardDetail(cardId, opts) {
         opts = opts || {};
+        pendingMove = opts.move || null;
+        completeWithTime = false;
+        completion.hidden = true;
+        completeButton.hidden = true;
+        modal.querySelector('[data-project-history]').hidden = true;
         opener = opts.opener || document.activeElement;
         changedWorkCard = false;
         var sequence = ++loadSequence;
@@ -135,6 +144,7 @@
             if (currentCardId !== parseInt(data.card && data.card.id, 10)) return;
             currentCard = data.card || currentCard;
             renderDetail(data);
+            if (opts.move) showDecision();
             modal.classList.remove('project-card-pending');
             heading.textContent = (cfg.cardDetailLabel || 'Card details') + ': ' + currentCard.title;
         }).catch(function (error) {
@@ -214,6 +224,15 @@
     function renderDetail(detail) {
         renderDetailMeta();
         renderTime(detail.time);
+        completeButton.dataset.destination = detail.final_list_id || 0;
+        completeButton.hidden = !detail.actions.can_execute || !detail.final_list_id || Number(detail.final_list_id) === Number(currentCard.list_id);
+        var history = modal.querySelector('[data-project-history]');
+        history.hidden = !detail.history || !detail.history.length;
+        history.querySelector('ul').innerHTML = (detail.history || []).map(function (item) {
+            var fields = [history.dataset[item.kind], item.author, item.created_at, item.reason];
+            if (item.kind === 'time_deleted') fields.push('#' + item.entry_id, item.minutes + ' min');
+            return '<li>' + fields.filter(Boolean).map(esc).join(' · ') + '</li>';
+        }).join('');
         var history = modal.querySelector('[data-project-card-blockers]');
         var blockers = detail.blockers || [];
         history.hidden = blockers.length === 0;
@@ -256,6 +275,68 @@
         timeSection.querySelector('[data-time-actions]').hidden = !model.can_write || !timeForm.hidden;
     }
 
+    function showDecision() {
+        completeWithTime = false;
+        completeButton.hidden = true;
+        completion.hidden = false;
+        completion.querySelector('form').hidden = true;
+        completion.querySelector('form').reset();
+        completion.querySelector('[role=alert]').textContent = '';
+        var log = completion.querySelector('[data-completion-time]');
+        log.hidden = !timeModel || !timeModel.can_write;
+        timeSection.hidden = true;
+        (log.hidden ? completion.querySelector('[data-completion-reason]') : log).focus();
+    }
+    function movementSaved() {
+        if (document.querySelector('[data-project-board]')) {
+            location.reload();
+        } else {
+            changedWorkCard = true;
+            closeCardDetail();
+        }
+    }
+    document.addEventListener('project-completion-required', function (event) {
+        openCardDetail(event.detail.move.card_id, event.detail);
+    });
+    async function confirmMovement(move) {
+        var sequence = loadSequence;
+        try {
+            var result = await api('project-card-move',move);
+            if (sequence !== loadSequence) return;
+            if (result.completion_required) { showDecision(); return; }
+            if (!result.success) throw new Error(result.error || timeSection.dataset.saveError);
+            movementSaved();
+        } catch (error) {
+            if (sequence === loadSequence) {
+                completion.hidden = false;
+                completion.querySelector('[role=alert]').textContent = error.message || timeSection.dataset.saveError;
+            }
+        }
+    }
+    completeButton.addEventListener('click',function () {
+        pendingMove = {card_id:currentCardId,to_list_id:Number(completeButton.dataset.destination),order:[]};
+        confirmMovement(pendingMove);
+    });
+    completion.querySelector('[data-completion-back]').addEventListener('click', closeCardDetail);
+    completion.querySelector('[data-completion-reason]').addEventListener('click', function () {
+        var form = completion.querySelector('form');
+        form.hidden = false;
+        form.elements.justification.focus();
+    });
+    completion.querySelector('form').addEventListener('submit',async function (event) {
+        event.preventDefault();
+        var button = this.querySelector('button');
+        button.disabled = true;
+        try { await confirmMovement(Object.assign({}, pendingMove, {justification:this.elements.justification.value})); }
+        finally { button.disabled = false; }
+    });
+    completion.querySelector('[data-completion-time]').addEventListener('click',function () {
+        completeWithTime = true;
+        completion.hidden = true;
+        timeSection.hidden = false;
+        timeSection.querySelector('[data-work-operation=time]').click();
+    });
+
     function updateTicketChoice() {
         var choice = timeForm.elements.ticket_mode.value;
         timeForm.querySelector('[data-time-description]').hidden = choice !== 'create';
@@ -271,6 +352,7 @@
     timeSection.addEventListener('click', function (event) {
         if (event.target.closest('[data-time-back]')) {
             closeTimeForm();
+            if (completeWithTime) showDecision();
             return;
         }
         var button = event.target.closest('[data-work-operation]');
@@ -330,9 +412,11 @@
         timeForm.setAttribute('aria-busy','true');
         status.textContent = timeSection.dataset.saving;
         try {
-            var result = await api('project-card-' + action, payload);
+            var result = completeWithTime ? await api('project-card-move',Object.assign({},pendingMove,{time:payload}))
+                : await api('project-card-' + action, payload);
             if (sequence !== loadSequence) return;
             if (!result.success) throw new Error(result.error || timeSection.dataset.saveError);
+            if (completeWithTime) { movementSaved(); return; }
             var model = await readCardDetail(currentCardId);
             if (sequence !== loadSequence) return;
             if (!model.time) throw new Error(model.error || timeSection.dataset.saveError);
@@ -737,7 +821,7 @@
 
     function deleteCard() {
         if (currentCardId <= 0) return;
-        if (!confirmAction(cfg.deleteCardConfirm || 'Delete this card?')) return;
+        if (!confirmAction((cfg.deleteCardConfirm || 'Delete this card?') + ' ' + currentCard.title)) return;
         api('project-card-delete', { id: currentCardId }).then(function (data) {
             if (data && data.error) {
                 toast(data.error, 'error');

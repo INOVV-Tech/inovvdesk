@@ -508,13 +508,11 @@ function api_cancel_ticket() {
         }
     }
 
-    // Discard active timer if any
-    require_once BASE_PATH . '/includes/ticket-time-functions.php';
-    discard_ticket_timer($ticket_id, $user['id']);
-
-    // Delete the ticket entirely
+    // The ticket deletion also removes timers, after checking protected project history.
     require_once BASE_PATH . '/includes/ticket-crud-functions.php';
-    delete_ticket_permanently($ticket_id);
+    if (!delete_ticket_permanently($ticket_id)) {
+        api_error(t('Failed to permanently delete ticket.'),409);
+    }
 
     api_success(['message' => t('Ticket cancelled.')]);
 }
@@ -849,7 +847,9 @@ function api_delete_time_entry() {
 
     require_once BASE_PATH . '/includes/ticket-time-functions.php';
     if (delete_time_entry($entry_id)) {
-        log_activity($entry['ticket_id'], $user['id'], 'time_deleted', "Deleted time entry (" . format_duration_minutes($entry['duration_minutes'] ?? 0) . ")");
+        if (($entry['audience'] ?? 'support') !== 'project_internal') {
+            log_activity($entry['ticket_id'], $user['id'], 'time_deleted', "Deleted time entry (" . format_duration_minutes($entry['duration_minutes'] ?? 0) . ")");
+        }
         api_success(['message' => t('Time entry deleted.')]);
     } else {
         api_error(t('Failed to delete time entry.'), 500);

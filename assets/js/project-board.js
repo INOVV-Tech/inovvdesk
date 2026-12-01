@@ -283,7 +283,8 @@
     }
 
     function deleteBoard(boardId) {
-        if (!window.confirm(cfg.deleteProjectConfirm || 'Delete this project and all its lists and cards?')) return;
+        if (!window.confirm((cfg.deleteProjectConfirm || 'Delete this project and all its lists and cards?') + ' ' +
+            root.querySelector('[data-project-board-name][data-project-board-id="'+boardId+'"]').dataset.projectBoardName)) return;
         projectApi('project-board-delete', { id: parseInt(boardId, 10) }).then(function (res) {
             if (!res.success) {
                 toast(res.error || cfg.errorLabel || 'Error', 'error');
@@ -332,7 +333,7 @@
 
     function deleteCardFromModal() {
         if (!cardEditState.id) return;
-        if (!window.confirm(cfg.deleteCardConfirm || 'Delete this card?')) return;
+        if (!window.confirm((cfg.deleteCardConfirm || 'Delete this card?') + ' #' + cardEditState.id)) return;
         projectApi('project-card-delete', { id: cardEditState.id }).then(function (res) {
             if (!res.success) {
                 toast(res.error || cfg.errorLabel || 'Error', 'error');
@@ -407,7 +408,8 @@
     }
 
     function deleteList(listId) {
-        if (!window.confirm(cfg.deleteListConfirm || 'Delete this list and all its cards?')) return;
+        if (!window.confirm((cfg.deleteListConfirm || 'Delete this list and all its cards?') + ' ' +
+            root.querySelector('.project-column[data-project-list-id="'+listId+'"] .project-list-name').textContent)) return;
         projectApi('project-list-delete', { id: parseInt(listId, 10) }).then(function (res) {
             if (!res.success) {
                 toast(res.error || cfg.errorLabel || 'Error', 'error');
@@ -682,26 +684,28 @@
             order.push(parseInt(card.getAttribute('data-project-card-id'), 10) || 0);
         });
 
-        projectApi('project-card-move', {
-            card_id: parseInt(cardId, 10),
-            to_list_id: parseInt(targetListId, 10),
-            order: order
-        }).then(function (res) {
-            if (!res.success) {
-                toast(res.error || cfg.errorLabel || 'Error', 'error');
-                var card = root.querySelector('.project-card[data-project-card-id="' + originCardId + '"]');
-                if (card && savedSource) {
-                    savedSource.appendChild(card);
-                }
-                updateColumnCounts();
-            } else {
-                toast(cfg.savedLabel || 'Saved', 'success');
-            }
-        }).catch(function () {
-            toast(cfg.errorLabel || 'Error', 'error');
-            var card = root.querySelector('.project-card[data-project-card-id="' + originCardId + '"]');
+        var move = {card_id:Number(cardId), to_list_id:Number(targetListId), order:order};
+        var card = root.querySelector('.project-card[data-project-card-id="' + originCardId + '"]');
+        function restore() {
             if (card && savedSource) savedSource.appendChild(card);
+            populateMoveSelects();
             updateColumnCounts();
+        }
+        projectApi('project-card-move', move).then(function (res) {
+            if (!res.success) {
+                restore();
+                if (res.completion_required) {
+                    document.dispatchEvent(new CustomEvent('project-completion-required',{detail:{move:move, opener:card}}));
+                } else {
+                    toast(res.error || cfg.errorLabel || 'Error', 'error');
+                }
+                return;
+            }
+            populateMoveSelects();
+            toast(cfg.savedLabel || 'Saved', 'success');
+        }).catch(function () {
+            restore();
+            toast(cfg.errorLabel || 'Error', 'error');
         });
     }
 

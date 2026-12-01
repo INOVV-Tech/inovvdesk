@@ -78,6 +78,7 @@ $next = project_workspace_next_deliveries([$project_board_id], $user)[$project_b
     <section data-project-objective class="fd-card p-4"><h2><?= e(t('Project objective')) ?></h2>
         <p><?= nl2br(e($project_board['objective'])) ?></p><p><?= e(t('Project lead')) ?> · <?= e(trim(($manager['first_name'] ?? '') . ' ' . ($manager['last_name'] ?? ''))) ?></p>
     </section>
+    <?php require __DIR__ . '/project-period.php'; ?>
     <section data-project-blockers class="fd-card p-4"><h2><?= e(t('Blockers')) ?></h2>
         <?php if (!$blockers): ?><p><?= e(t('No visible blockers')) ?></p><?php endif; ?>
         <?php foreach ($blockers as $blocker): ?>
