@@ -14,6 +14,8 @@ function project_render_card_detail_modal(array $agents = []): void
     <!-- Card detail modal (description, comments, checklists, attachments) -->
     <div id="project-card-detail-modal" class="modal-overlay hidden" aria-labelledby="project-card-detail-title"
          role="dialog" aria-modal="true" data-project-card-detail-modal
+         data-loading="<?= e(t('Loading card…')) ?>" data-load-error="<?= e(t('Could not load the card.')) ?>"
+         data-waiting="<?= e(t('Waiting')) ?>" data-started="<?= e(t('Started at')) ?>" data-resolved="<?= e(t('Resolved by')) ?>"
          data-save-card-first="<?= e(t('Save the card before adding an image.')) ?>">
         <div class="modal-backdrop" data-project-action="card-detail-close"></div>
         <div class="modal-panel max-w-3xl">
@@ -45,6 +47,10 @@ function project_render_card_detail_modal(array $agents = []): void
                 </div>
 
                 <div class="project-card-detail-meta" data-project-card-detail-meta></div>
+                <section class="project-card-detail-section" data-project-card-blockers hidden>
+                    <h4><?= e(t('Blockers')) ?></h4>
+                    <div data-project-blocker-history></div>
+                </section>
 
                 <!-- Assignee (inline editable) -->
                 <div class="project-card-detail-assignee">

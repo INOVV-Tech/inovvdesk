@@ -78,11 +78,11 @@ function project_workspace_fronts(int $board_id, array $user): array
     return db_fetch_all("SELECT f.* FROM project_fronts f WHERE f.board_id=? AND $scope ORDER BY f.name,f.id", [$board_id]);
 }
 
-function project_workspace_documents(int $board_id, array $user): array
+function project_workspace_documents(int $board_id, array $user, ?int $front_id = null): array
 {
     $scope = project_front_scope_sql('d.board_id', 'd.front_id', $user);
     return db_fetch_all("SELECT d.*,f.name AS front_name FROM project_documents d LEFT JOIN project_fronts f ON f.id=d.front_id
-        WHERE d.board_id=? AND $scope ORDER BY d.title,d.id", [$board_id]);
+        WHERE d.board_id=? AND d.front_id <=> ? AND $scope ORDER BY d.title,d.id", [$board_id, $front_id]);
 }
 
 function project_workspace_deliveries(int $board_id): array
@@ -96,6 +96,41 @@ function project_workspace_blockers(int $board_id, array $user): array
     $scope = project_front_scope_sql('c.board_id', 'c.front_id', $user);
     return db_fetch_all("SELECT k.*,c.title,c.delivery_id FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
         WHERE c.board_id=? AND k.resolved_at IS NULL AND $scope ORDER BY k.started_at,k.id", [$board_id]);
+}
+
+/** Callers supply only boards visible to the reader with the workspace enabled. */
+function project_workspace_next_deliveries(array $board_ids, array $user): array
+{
+    if (!$board_ids) {
+        return [];
+    }
+    $places = implode(',', array_fill(0, count($board_ids), '?'));
+    $deliveries = db_fetch_all("SELECT d.*, CONCAT_WS(' ',u.first_name,u.last_name) AS owner_name
+        FROM project_deliveries d JOIN users u ON u.id=d.owner_id
+        WHERE d.board_id IN ($places) AND d.id=(SELECT first_open.id FROM project_deliveries first_open
+            WHERE first_open.board_id=d.board_id AND first_open.status='open'
+            ORDER BY first_open.due_date,first_open.id LIMIT 1)", $board_ids);
+    if (!$deliveries) {
+        return [];
+    }
+    $next = array_column($deliveries, null, 'board_id');
+    $places = implode(',', array_fill(0, count($deliveries), '?'));
+    $scope = project_front_scope_sql('c.board_id', 'c.front_id', $user);
+    $blockers = db_fetch_all("SELECT k.*,c.board_id,c.title FROM project_blockers k
+        JOIN project_cards c ON c.id=k.card_id WHERE c.delivery_id IN ($places)
+        AND k.resolved_at IS NULL AND $scope ORDER BY k.started_at,k.id", array_column($deliveries, 'id'));
+    foreach ($blockers as $blocker) {
+        $next[$blocker['board_id']]['blockers'][] = $blocker;
+    }
+    return $next;
+}
+
+function project_workspace_card_blockers(int $card_id): array
+{
+    return db_fetch_all("SELECT k.reason,k.next_actor,k.started_at,k.resolved_at,
+        CONCAT_WS(' ',resolver.first_name,resolver.last_name) AS resolved_by_name
+        FROM project_blockers k LEFT JOIN users resolver ON resolver.id=k.resolved_by
+        WHERE k.card_id=? ORDER BY k.started_at DESC,k.id DESC", [$card_id]);
 }
 
 function project_workspace_people(): array

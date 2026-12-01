@@ -43,7 +43,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         project_workspace_save($project_board, $user, $_POST, $_FILES);
         $return_tab = ($_GET['tab'] ?? '') === 'board' ? 'board' : 'general';
-        header('Location: ' . url('project', ['board_id'=>$project_board_id, 'tab'=>$return_tab]), true, 303);
+        $return_params = ['board_id'=>$project_board_id, 'tab'=>$return_tab];
+        if ($return_tab === 'board' && !empty($_GET['front_id'])) {
+            $return_params['front_id'] = (int) $_GET['front_id'];
+        }
+        header('Location: ' . url('project', $return_params), true, 303);
         exit;
     } catch (Exception $error) {
         $domain_error = $error instanceof DomainException;
@@ -56,8 +60,25 @@ $workspace_general = $workspace_enabled && !$requested_card_id && ($_GET['tab'] 
 $project_role = project_workspace_role($project_board, $user);
 $page_title = project_board_label($project_board);
 $project_card_filters = project_board_filter_state_from_request($_GET);
+$project_fronts = $workspace_enabled ? project_workspace_fronts($project_board_id, $user) : [];
+$selected_front = $workspace_enabled ? (int) ($_GET['front_id'] ?? 0) : 0;
+if ($selected_front && !in_array($selected_front, array_map('intval', array_column($project_fronts, 'id')), true)) {
+    http_response_code(404);
+    echo e(t('Workstream unavailable.'));
+    exit;
+}
+if ($selected_front) {
+    $project_card_filters['front_id'] = $selected_front;
+}
 $project_lists = project_lists_for_board($project_board_id);
 $project_cards = project_cards_for_board($project_board_id, $project_card_filters);
+$project_blockers = $workspace_enabled ? project_workspace_blockers($project_board_id, $user) : [];
+if (!$workspace_general && $project_blockers) {
+    $by_card = array_column($project_blockers, null, 'card_id');
+    foreach ($project_cards as $key => $card) {
+        $project_cards[$key]['blocker'] = $by_card[$card['id']] ?? null;
+    }
+}
 $project_cards_by_list = project_board_cards_model($project_lists, $project_cards);
 $project_agents = function_exists('project_assignee_options_for_board')
     ? project_assignee_options_for_board($project_board_id)
@@ -65,7 +86,7 @@ $project_agents = function_exists('project_assignee_options_for_board')
 $project_members = project_board_members_for_board($project_board_id);
 $project_member_candidates = project_board_member_candidates($project_board_id);
 $project_admin_can_manage_members = $workspace_enabled ? $project_role === 'manager' : project_board_admin_can_manage_members($user);
-$project_archived_cards = project_archived_cards_for_board($project_board_id);
+$project_archived_cards = project_archived_cards_for_board($project_board_id, $selected_front);
 
 require_once BASE_PATH . '/includes/header.php';
 ?>
@@ -79,7 +100,7 @@ require_once BASE_PATH . '/includes/header.php';
 
     <?php project_render_board_members($project_board_id, $project_members, $project_member_candidates, $project_admin_can_manage_members); ?>
 
-    <?php project_render_board_filters($project_card_filters, $project_board_id, $project_agents); ?>
+    <?php project_render_board_filters($project_card_filters, $project_board_id, $project_agents, $project_fronts); ?>
 
     <?php if (empty($project_lists)): ?>
         <div class="projects-empty">
@@ -109,12 +130,10 @@ require_once BASE_PATH . '/includes/header.php';
 <?php project_render_modal_templates($project_lists, $project_agents); ?>
 <?php project_render_card_detail_modal($project_agents); ?>
 
-<!-- Quill Editor JS (1.3.7 stable, same CDN as ticket detail) -->
-<link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
-<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
-<script src="<?php echo e(foxdesk_asset_url('assets/js/quill-image-upload.js')); ?>"></script>
-
 <script defer src="<?php echo e(foxdesk_asset_url('assets/js/project-board.js')); ?>"></script>
-<script defer src="<?php echo e(foxdesk_asset_url('assets/js/project-card-detail.js')); ?>"></script>
+<link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+<script defer src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<script defer src="<?= e(foxdesk_asset_url('assets/js/quill-image-upload.js')) ?>"></script>
+<script defer src="<?= e(foxdesk_asset_url('assets/js/project-card-detail.js')) ?>"></script>
 
 <?php require_once BASE_PATH . '/includes/footer.php'; ?>

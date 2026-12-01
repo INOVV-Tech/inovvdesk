@@ -20,6 +20,11 @@
     var createListId = 0;
     var commentEditor = null;
     var editCommentId = 0;
+    var opener = null;
+    var loadSequence = 0;
+    var changedWorkCard = false;
+    var assigneeSelect = modal.querySelector('[data-project-card-assignee-select]');
+    var initialAssignees = assigneeSelect.innerHTML;
 
     function esc(value) {
         return String(value == null ? '' : value)
@@ -46,6 +51,13 @@
         }).then(function (r) { return r.json(); });
     }
 
+    function readCardDetail(id) {
+        var url = new URL(API, location.href);
+        url.searchParams.set('action', 'project-card-detail');
+        url.searchParams.set('id', id);
+        return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
+    }
+
     function uploadFile(cardId, file) {
         var formData = new FormData();
         formData.append('card_id', cardId);
@@ -66,6 +78,12 @@
 
     function openCardDetail(cardId, opts) {
         opts = opts || {};
+        opener = opts.opener || document.activeElement;
+        changedWorkCard = false;
+        var sequence = ++loadSequence;
+        modal.classList.remove('project-card-pending');
+        modal.querySelector('[data-project-card-blockers]').hidden = true;
+        assigneeSelect.innerHTML = initialAssignees;
         editCommentId = 0;
         currentCardId = parseInt(cardId, 10) || 0;
         createListId = currentCardId > 0 ? 0 : (parseInt(opts.listId, 10) || 0);
@@ -98,26 +116,32 @@
         }
 
         modal.classList.remove('hidden');
-        renderDetailMeta();
-        syncTitleInput();
-        syncAssigneeSelect();
-        syncDueInput();
-        api('project-card-detail', { id: currentCardId }).then(function (data) {
-            if (data && data.error) {
-                toast(data.error || '', 'error');
-                return;
-            }
+        modal.classList.add('project-card-pending');
+        var heading = modal.querySelector('[data-project-card-detail-title]');
+        heading.textContent = modal.dataset.loading;
+        modal.querySelector('button[data-project-action="card-detail-close"]').focus();
+        readCardDetail(currentCardId).then(function (data) {
+            if (sequence !== loadSequence) return;
+            if (!data || data.error) throw new Error(data && data.error || modal.dataset.loadError);
             if (currentCardId !== parseInt(data.card && data.card.id, 10)) return;
             currentCard = data.card || currentCard;
             renderDetail(data);
-            modal.querySelector('[data-project-card-detail-title]').textContent =
-                (cfg.cardDetailLabel || 'Card details') + ': ' + (currentCard.title || '');
+            modal.classList.remove('project-card-pending');
+            heading.textContent = (cfg.cardDetailLabel || 'Card details') + ': ' + currentCard.title;
+        }).catch(function (error) {
+            if (sequence === loadSequence) heading.textContent = error.message || modal.dataset.loadError;
         });
     }
 
     function closeCardDetail() {
+        ++loadSequence;
         modal.classList.add('hidden');
         setDescriptionEditor(false);
+        if (opener && opener.isConnected) opener.focus();
+        if (changedWorkCard && opener) {
+            opener.dispatchEvent(new CustomEvent('work-card-changed', { bubbles: true, detail: currentCardId }));
+            changedWorkCard = false;
+        }
     }
 
     function setCreateModeUI(create) {
@@ -166,6 +190,10 @@
         if (!meta) return;
         var card = currentCard || {};
         var parts = [];
+        if (card.workspace_enabled) {
+            parts.push('<span>' + esc(card.board_name) + '</span>');
+            if (card.front_name) parts.push('<span>' + esc(card.front_name) + '</span>');
+        }
         if (card.priority_label) {
             parts.push('<span class="project-priority-inline project-priority-inline--' + esc(card.priority || 'medium') + '">' + esc(card.priority_label) + '</span>');
         }
@@ -175,6 +203,21 @@
     // --- Detail rendering ---
 
     function renderDetail(detail) {
+        renderDetailMeta();
+        var history = modal.querySelector('[data-project-card-blockers]');
+        var blockers = detail.blockers || [];
+        history.hidden = blockers.length === 0;
+        history.querySelector('[data-project-blocker-history]').innerHTML = blockers.map(function (row) {
+            var started = '<time datetime="' + esc(row.started_at.replace(' ', 'T')) + '">' + esc(formatDate(row.started_at)) + '</time>';
+            var resolved = row.resolved_at ? ' · ' + esc(modal.dataset.resolved) + ' ' + esc(row.resolved_by_name)
+                + ' · <time data-project-resolved-at datetime="' + esc(row.resolved_at.replace(' ', 'T')) + '">' + esc(formatDate(row.resolved_at)) + '</time>' : '';
+            return '<p>' + esc(modal.dataset.waiting) + ' · ' + esc(row.reason) + ' · ' + esc(row.next_actor)
+                + ' · ' + esc(modal.dataset.started) + ' ' + started + resolved + '</p>';
+        }).join('');
+        if (detail.card.workspace_enabled && detail.assignee_options) {
+            assigneeSelect.length = 1;
+            detail.assignee_options.forEach(function (agent) { assigneeSelect.add(new Option(agent.name, agent.id)); });
+        }
         renderDescription(detail.card, detail.description_html);
         renderComments(detail.comments || []);
         renderChecklists(detail.checklists || []);
@@ -217,7 +260,10 @@
         var input = modal.querySelector('[data-project-card-due-input]');
         if (!input) return;
         var due = toDatetimeLocal(currentCard && currentCard.due_date);
-        if (input.value !== due) input.value = due;
+        if (input.value !== due) {
+            if (input._flatpickr) input._flatpickr.setDate(due, false);
+            else input.value = due;
+        }
     }
 
     function sanitizeDescriptionHtml(html) {
@@ -339,7 +385,7 @@
             window.initQuillImageUpload(commentEditor, {
                 uploadUrl: API + '&action=upload',
                 csrfToken: window.csrfToken || '',
-                getCardId: document.querySelector('[data-project-workspace-tabs]') ? function () { return currentCardId; } : null,
+                getCardId: document.querySelector('[data-project-workspace-tabs], [data-work-card-browser]') ? function () { return currentCardId; } : null,
                 saveCardFirst: modal.dataset.saveCardFirst
             });
         }
@@ -564,8 +610,8 @@
             }
             currentCard.title = title;
             toast(cfg.titleSavedLabel || 'Title updated.');
-            closeCardDetail();
             updateBoardCardJson();
+            closeCardDetail();
             var cardEl = document.querySelector('.project-card[data-project-card-id="' + currentCardId + '"]');
             var nameEl = cardEl ? cardEl.querySelector('.project-card-title') : null;
             if (nameEl) nameEl.textContent = title;
@@ -622,6 +668,7 @@
     }
 
     function updateBoardCardJson() {
+        if (opener && opener.hasAttribute('data-open-work-card')) changedWorkCard = true;
         var cardEl = document.querySelector('.project-card[data-project-card-id="' + currentCardId + '"]');
         if (!cardEl) return;
         cardEl.setAttribute('data-project-card-json', JSON.stringify(currentCard));
@@ -699,7 +746,9 @@
     }
 
     function refreshDetail() {
-        api('project-card-detail', { id: currentCardId }).then(function (data) {
+        var sequence = loadSequence;
+        readCardDetail(currentCardId).then(function (data) {
+            if (sequence !== loadSequence) return;
             if (data && data.error) {
                 toast(data.error, 'error');
                 return;
@@ -841,6 +890,12 @@
     });
 
     document.addEventListener('click', function (event) {
+        var workCard = event.target.closest('[data-open-work-card]');
+        if (workCard && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            openCardDetail(workCard.dataset.openWorkCard, { opener: workCard });
+            return;
+        }
         // A card click opens the full detail modal. A click right after a
         // drag (HTML5 DnD) must be ignored, and the mobile move select keeps
         // its own behaviour.
@@ -848,10 +903,15 @@
         if (event.target.closest('.project-mobile-move')) return;
         var card = event.target.closest('.project-card');
         if (!card || !card.getAttribute('data-project-card-id')) return;
-        openCardDetail(card.getAttribute('data-project-card-id'));
+        openCardDetail(card.getAttribute('data-project-card-id'), { opener: card });
     });
 
     document.addEventListener('keydown', function (event) {
+        if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('article.project-card')) {
+            event.preventDefault();
+            openCardDetail(event.target.dataset.projectCardId, { opener: event.target });
+            return;
+        }
         if (event.key === 'Escape' && !modal.classList.contains('hidden')) {
             closeCardDetail();
         }

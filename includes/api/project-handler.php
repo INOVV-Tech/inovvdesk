@@ -398,10 +398,27 @@ function api_project_card_archive()
     api_success(['id' => $id, 'archived' => $archived ? 1 : 0]);
 }
 
-/**
- * Card detail view model (read-only; GET is allowed for staff).
- * Expects: id.
- */
+function api_project_my_cards(): void
+{
+    if (!project_is_staff_user()) {
+        api_error('Forbidden', 403);
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+        api_error('Method not allowed', 405);
+    }
+    $page = filter_var($_GET['page_number'] ?? 1, FILTER_VALIDATE_INT, [
+        'options'=>['min_range'=>1, 'max_range'=>intdiv(PHP_INT_MAX, 5)]
+    ]);
+    $search = $_GET['q'] ?? '';
+    if (!$page || !is_string($search)) {
+        api_error(t('Invalid card search.'), 400);
+    }
+    $summary = project_card_work_summary(current_user(), 5, $page, trim($search));
+    api_success(['items'=>$summary['items'], 'total'=>$summary['count'],
+        'next_page'=>$page * 5 < $summary['count'] ? $page + 1 : null]);
+}
+
+/** Card detail view model (read-only; GET is allowed for staff). */
 function api_project_card_detail()
 {
     if (!project_can_manage()) {

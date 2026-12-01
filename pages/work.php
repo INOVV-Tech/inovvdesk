@@ -241,7 +241,9 @@ require_once BASE_PATH . '/includes/header.php';
 <?php endif; ?>
 
 <?php if ($is_staff): ?>
-<section class="fd-card fd-page-section work-my-cards-card" data-work-my-cards>
+<section class="fd-card fd-page-section work-my-cards-card" data-work-my-cards
+    <?php if (!empty($project_card_summary['has_workspace'])): ?>data-work-card-browser data-api="<?= e(url('api',['action'=>'project-my-cards'])) ?>"
+        data-empty="<?= e(t('No matching cards')) ?>" data-error="<?= e(t('Could not load cards.')) ?>"<?php endif; ?>>
     <div class="work-team-head">
         <div>
             <p class="work-overview-kicker"><?php echo e(t('Projects')); ?></p>
@@ -260,6 +262,9 @@ require_once BASE_PATH . '/includes/header.php';
                 </p>
             <?php endif; ?>
         </div>
+        <?php if (!empty($project_card_summary['has_workspace'])): ?>
+            <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-work-expand data-collapse="<?= e(t('Show preview')) ?>" aria-expanded="false"><?= e(t('View all cards')) ?></button>
+        <?php endif; ?>
         <a href="<?php echo e(url('projects')); ?>" class="fd-button fd-button--secondary fd-button--sm">
             <?php echo get_icon('trello', 'w-4 h-4 mr-1'); ?><?php echo e(t('Projects')); ?>
         </a>
@@ -267,16 +272,24 @@ require_once BASE_PATH . '/includes/header.php';
     <?php if (empty($project_card_summary['items'])): ?>
         <div class="work-activity-empty"><?php echo e(t('No cards assigned to you.')); ?></div>
     <?php else: ?>
+        <?php if (!empty($project_card_summary['has_workspace'])): ?>
+            <div data-work-search hidden>
+                <label><?= e(t('Search cards by title')) ?> <input class="form-input" type="search"></label>
+                <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-work-clear><?= e(t('Clear')) ?></button>
+            </div>
+            <p data-work-card-status role="status"></p>
+        <?php endif; ?>
         <div class="work-my-cards-list">
             <?php foreach ($project_card_summary['items'] as $work_card): ?>
                 <?php
                 $work_card_due = (string) ($work_card['due_date'] ?? '');
                 ?>
-                <a href="<?php echo e(url('project', ['board_id' => (int) $work_card['board_id'], 'tab'=>'board', 'card_id'=>(int) $work_card['id']])); ?>"
+                <a href="<?= e($work_card['url']) ?>"
+                   <?php if (!empty($work_card['workspace_enabled'])): ?>data-open-work-card="<?= (int) $work_card['id'] ?>"<?php endif; ?>
                    class="work-my-cards-item">
                     <span class="work-my-cards-main">
                         <strong><?php echo e($work_card['title']); ?></strong>
-                        <span><?php echo e($work_card['board_name']); ?></span>
+                        <span><?= e(implode(' · ', array_filter([$work_card['board_name'], $work_card['front_name']]))) ?></span>
                     </span>
                     <?php if ($work_card_due !== ''): ?>
                         <span class="work-my-cards-due<?php echo !empty($work_card['is_overdue']) ? ' is-overdue' : ''; ?>">
@@ -286,6 +299,12 @@ require_once BASE_PATH . '/includes/header.php';
                 </a>
             <?php endforeach; ?>
         </div>
+        <?php if (!empty($project_card_summary['has_workspace'])): ?>
+            <div data-work-pagination hidden>
+                <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-work-prev><?= e(t('Previous page')) ?></button>
+                <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-work-next><?= e(t('Next page')) ?></button>
+            </div>
+        <?php endif; ?>
     <?php endif; ?>
 </section>
 <?php endif; ?>
@@ -389,4 +408,13 @@ workspace_render_queue_page([
 ]);
 ?>
 
+<?php if (!empty($project_card_summary['has_workspace'])): ?>
+    <?php project_render_card_detail_modal(); ?>
+    <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+    <script defer src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+    <script defer src="<?= e(foxdesk_asset_url('assets/js/quill-image-upload.js')) ?>"></script>
+    <script defer src="<?= e(foxdesk_asset_url('assets/js/project-board.js')) ?>"></script>
+    <script defer src="<?= e(foxdesk_asset_url('assets/js/project-card-detail.js')) ?>"></script>
+    <script defer src="<?= e(foxdesk_asset_url('assets/js/work-project-cards.js')) ?>"></script>
+<?php endif; ?>
 <?php require_once BASE_PATH . '/includes/footer.php'; ?>

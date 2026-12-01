@@ -8563,6 +8563,20 @@ body.ticket-timeline-open {
   min-width: 0;
 }
 
+.project-board-card:has([data-project-next-delivery]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.project-board-card [data-project-next-delivery] {
+  grid-column: 2;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.project-card-pending .modal-panel-body > :not(.project-card-detail-head),
+.project-card-pending .modal-panel-footer {
+  display: none;
+}
+
 .project-board-card-name {
   font-weight: 600;
   overflow: hidden;

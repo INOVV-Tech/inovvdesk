@@ -8,23 +8,32 @@
  * Included from pages/projects.php and pages/project.php with prepared data.
  */
 
-function project_render_board_grid(array $boards): void
+function project_render_board_grid(array $boards, array $organizations = [], array $next = [], bool $show_archived = false): void
 {
-    $active_boards = [];
+    $groups = [];
+    $names = array_column($organizations, 'name', 'id');
     $archived_boards = [];
+    usort($boards, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']) ?: $a['id'] <=> $b['id']);
     foreach ($boards as $board) {
         if (!empty($board['is_archived'])) {
             $archived_boards[] = $board;
         } else {
-            $active_boards[] = $board;
+            $groups[(int) ($board['organization_id'] ?? 0)][] = $board;
         }
     }
+    uksort($groups, static fn($a, $b) => (!$a <=> !$b) ?: strnatcasecmp($names[$a] ?? '', $names[$b] ?? ''));
     ?>
-    <div class="projects-grid" data-project-grid>
-        <?php foreach ($active_boards as $board): ?>
-            <?php project_render_board_grid_card($board); ?>
-        <?php endforeach; ?>
-
+    <div data-project-grid>
+    <?php foreach ($groups as $company => $company_boards): ?>
+        <section data-project-company class="mb-4">
+            <h2 class="text-base font-semibold mb-2"><?= e($names[$company] ?? t('Without a company')) ?></h2>
+            <div class="projects-grid">
+                <?php foreach ($company_boards as $board) {
+                    project_render_board_grid_card($board, false, $next[$board['id']] ?? null);
+                } ?>
+            </div>
+        </section>
+    <?php endforeach; ?>
         <button type="button" class="fd-card projects-grid-card project-board-new"
                 data-project-action="board-open-create"
                 aria-label="<?php echo e(t('New project')); ?>">
@@ -35,20 +44,22 @@ function project_render_board_grid(array $boards): void
 
     <?php if (!empty($archived_boards)): ?>
         <div class="projects-archived">
-            <p class="projects-archived-heading">
+            <a class="projects-archived-heading" href="<?= e(url('projects', $show_archived ? [] : ['archived'=>1])) ?>">
                 <?php echo get_icon('archive', 'w-4 h-4'); ?>
                 <?php echo e(t('Archived projects')); ?>
-            </p>
+            </a>
+            <?php if ($show_archived): ?>
             <div class="projects-grid">
                 <?php foreach ($archived_boards as $board): ?>
                     <?php project_render_board_grid_card($board, true); ?>
                 <?php endforeach; ?>
             </div>
+            <?php endif; ?>
         </div>
     <?php endif;
 }
 
-function project_render_board_grid_card(array $board, bool $is_archived = false): void
+function project_render_board_grid_card(array $board, bool $is_archived = false, ?array $next = null): void
 {
     $board_name = project_board_label($board);
     $board_url = project_board_url($board);
@@ -67,6 +78,9 @@ function project_render_board_grid_card(array $board, bool $is_archived = false)
                 <span class="project-board-card-description"><?php echo e($board['description']); ?></span>
             <?php endif; ?>
         </a>
+        <?php if (!empty($board['workspace_enabled']) && !$is_archived) {
+            project_render_next_delivery($board_id, $next);
+        } ?>
         <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
         <div class="project-board-card-actions">
             <button type="button" class="project-icon-action" title="<?php echo e(t('Rename')); ?>"
@@ -85,6 +99,36 @@ function project_render_board_grid_card(array $board, bool $is_archived = false)
         </div>
         <?php endif; ?>
     </article>
+    <?php
+}
+
+function project_render_next_delivery(int $board_id, ?array $delivery, bool $manage = false): void
+{
+    ?>
+    <section data-project-next-delivery class="space-y-2">
+        <h3 class="font-semibold"><?= e(t('Next delivery')) ?></h3>
+        <?php if (!$delivery): ?>
+            <p><?= e(t('No delivery planned')) ?></p>
+            <?php if ($manage): ?>
+                <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-first-delivery><?= e(t('Add first delivery')) ?></button>
+            <?php endif; ?>
+        <?php else: ?>
+            <p><strong><?= e($delivery['name']) ?></strong> · <time datetime="<?= e($delivery['due_date']) ?>"><?= e(format_date($delivery['due_date'], 'd/m/Y')) ?></time> · <?= e($delivery['owner_name']) ?>
+                <?php if ($delivery['due_date'] < date('Y-m-d')): ?><span class="project-card-due overdue"><?= e(t('Overdue')) ?></span><?php endif; ?></p>
+            <?php if (empty($delivery['blockers'])): ?><p><?= e(t('No visible blockers')) ?></p><?php endif; ?>
+            <?php foreach ($delivery['blockers'] ?? [] as $blocker): ?>
+                <p><a href="<?= e(url('project',['board_id'=>$board_id,'tab'=>'board','card_id'=>$blocker['card_id']])) ?>"><?= e($blocker['title']) ?></a>
+                    · <?= e($blocker['reason']) ?> · <?= e($blocker['next_actor']) ?></p>
+            <?php endforeach; ?>
+            <?php if ($manage): ?>
+                <form method="post">
+                    <?= csrf_field() ?><input type="hidden" name="project_action" value="delivery-status">
+                    <input type="hidden" name="delivery_id" value="<?= (int) $delivery['id'] ?>">
+                    <button class="fd-button fd-button--secondary fd-button--sm" name="status" value="delivered"><?= e(t('Mark as delivered')) ?></button>
+                </form>
+            <?php endif; ?>
+        <?php endif; ?>
+    </section>
     <?php
 }
 
@@ -320,6 +364,7 @@ function project_render_project_card(array $card, bool $is_archived = false, boo
     ];
     ?>
     <article class="project-card<?php echo $is_archived ? ' is-archived' : ''; ?>"
+             tabindex="0"
              data-project-card-id="<?php echo $card_id; ?>"
              data-project-card-json="<?php echo e(json_encode($card_json)); ?>"
              data-project-card-priority="<?php echo e($card_priority); ?>"
@@ -332,6 +377,10 @@ function project_render_project_card(array $card, bool $is_archived = false, boo
             <?php endif; ?>
         </div>
         <div class="project-card-title"><?php echo e($card['title']); ?></div>
+        <?php if (!empty($card['blocker'])): $wait = $card['blocker']; ?>
+            <p class="project-card-wait"><strong><?= e(t('Waiting')) ?></strong> · <?= e($wait['reason']) ?>
+                · <?= e($wait['next_actor']) ?> · <time datetime="<?= e(str_replace(' ', 'T', $wait['started_at'])) ?>"><?= e(format_date($wait['started_at'])) ?></time></p>
+        <?php endif; ?>
         <?php if (trim((string) ($card['description'] ?? '')) !== ''): ?>
             <div class="project-card-description"><?php echo project_card_description_html((string) ($card['description'] ?? '')); ?></div>
         <?php endif; ?>
@@ -360,7 +409,7 @@ function project_render_project_card(array $card, bool $is_archived = false, boo
     <?php
 }
 
-function project_render_board_filters(array $state, int $board_id, array $agents = []): void
+function project_render_board_filters(array $state, int $board_id, array $agents = [], array $fronts = []): void
 {
     $state_assignee = (string) ($state['assignee'] ?? 'all');
     $state_priority = (string) ($state['priority'] ?? 'all');
@@ -373,6 +422,16 @@ function project_render_board_filters(array $state, int $board_id, array $agents
         <input type="hidden" name="page" value="project">
         <input type="hidden" name="tab" value="board">
         <input type="hidden" name="board_id" value="<?php echo $board_id; ?>">
+        <?php if ($fronts): ?>
+            <label class="project-filter-group"><?= e(t('Workstream')) ?>
+                <select name="front_id" class="form-select project-filter-select">
+                    <option value=""><?= e(t('All workstreams')) ?></option>
+                    <?php foreach ($fronts as $front): ?>
+                        <option value="<?= (int) $front['id'] ?>" <?= (int) ($state['front_id'] ?? 0) === (int) $front['id'] ? 'selected' : '' ?>><?= e($front['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
 
         <div class="project-filter-group project-filter-search">
             <label class="project-filter-label" for="project-filter-search">

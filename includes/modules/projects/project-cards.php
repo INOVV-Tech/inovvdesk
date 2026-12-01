@@ -34,6 +34,11 @@ function project_cards_for_board($board_id, array $filters = []): array
     $where = ['board_id = ?', 'is_archived = 0', project_front_scope_sql('project_cards.board_id', 'project_cards.front_id', current_user())];
     $params = [$board_id];
 
+    if (!empty($filters['front_id'])) {
+        $where[] = 'front_id = ?';
+        $params[] = (int) $filters['front_id'];
+    }
+
     $filter_assignee = $filters['assignee'] ?? 'all';
     if ($filter_assignee === 'unassigned') {
         $where[] = 'assignee_id IS NULL';
@@ -131,7 +136,7 @@ function project_board_filter_state_from_request(array $request): array
 
 function project_board_filter_has(array $state): bool
 {
-    return ($state['assignee'] ?? 'all') !== 'all'
+    return !empty($state['front_id']) || ($state['assignee'] ?? 'all') !== 'all'
         || ($state['priority'] ?? 'all') !== 'all'
         || ($state['due'] ?? 'all') !== 'all'
         || trim((string) ($state['search'] ?? '')) !== '';
@@ -166,7 +171,7 @@ function project_cards_for_list($list_id): array
  * model — cards leave their column surfaces and live in their own column
  * on the board page, newest archived first.
  */
-function project_archived_cards_for_board($board_id): array
+function project_archived_cards_for_board($board_id, int $front_id = 0): array
 {
     $board_id = project_board_normalize_id($board_id);
     if ($board_id <= 0 || !project_cards_table_exists()) {
@@ -176,8 +181,8 @@ function project_archived_cards_for_board($board_id): array
     return db_fetch_all(
         "SELECT * FROM project_cards WHERE board_id = ? AND is_archived = 1 AND "
             . project_front_scope_sql('project_cards.board_id', 'project_cards.front_id', current_user())
-            . " ORDER BY archived_at DESC, id DESC",
-        [$board_id]
+            . ($front_id ? ' AND front_id = ?' : '') . " ORDER BY archived_at DESC, id DESC",
+        $front_id ? [$board_id, $front_id] : [$board_id]
     );
 }
 
@@ -961,6 +966,14 @@ function project_card_detail_model(int $card_id): ?array
     }
 
     $card['priority'] = project_priority_normalize((string) ($card['priority'] ?? ''));
+    $board = project_board_get($card['board_id']);
+    $card['workspace_enabled'] = !empty($board['workspace_enabled']);
+    $card['board_name'] = $board['name'];
+    $card['front_name'] = null;
+    if ($card['workspace_enabled'] && !empty($card['front_id'])) {
+        $front = db_fetch_one('SELECT name FROM project_fronts WHERE id=? AND board_id=?', [$card['front_id'], $board['id']]);
+        $card['front_name'] = $front['name'] ?? null;
+    }
 
     $attachments = project_card_attachments_for_card($card_id);
     if (function_exists('attachment_download_url')) {
@@ -971,7 +984,9 @@ function project_card_detail_model(int $card_id): ?array
 
     return [
         'card' => $card,
-        'actions' => ['can_execute' => in_array(project_workspace_role(project_board_get($card['board_id'])), ['manager','contributor'], true)],
+        'actions' => ['can_execute' => in_array(project_workspace_role($board), ['manager','contributor'], true)],
+        'blockers' => $card['workspace_enabled'] ? project_workspace_card_blockers($card_id) : [],
+        'assignee_options' => $card['workspace_enabled'] ? project_assignee_options_for_board($board['id']) : [],
         'description_html' => project_card_description_html((string) ($card['description'] ?? '')),
         'comments' => project_card_comments_for_card($card_id),
         'checklists' => project_card_checklists_for_card($card_id),
@@ -984,7 +999,7 @@ function project_card_detail_model(int $card_id): ?array
  * Staff-only by construction: open cards assigned to the user in boards that
  * are not archived. Clients never reach this model.
  */
-function project_card_work_summary(array $user, int $limit = 5): array
+function project_card_work_summary(array $user, int $limit = 5, int $page = 1, string $search = ''): array
 {
     if (in_array((string) ($user['role'] ?? ''), ['admin', 'agent'], true) === false) {
         return ['count' => 0, 'overdue_count' => 0, 'items' => []];
@@ -996,31 +1011,42 @@ function project_card_work_summary(array $user, int $limit = 5): array
     }
 
     $archived_guard = project_card_archived_column_exists() ? ' AND pc.is_archived = 0' : '';
+    $pilot = column_exists('project_boards', 'workspace_enabled') && column_exists('project_cards', 'front_id');
     $scoped = "FROM project_cards pc
-               JOIN project_boards pb ON pb.id = pc.board_id
-               WHERE pc.assignee_id = ? AND pb.is_archived = 0" . $archived_guard
+               JOIN project_boards pb ON pb.id = pc.board_id "
+        . ($pilot ? 'JOIN project_lists pl ON pl.id=pc.list_id LEFT JOIN project_fronts pf ON pf.id=pc.front_id ' : '')
+        . "WHERE pc.assignee_id = ? AND pb.is_archived = 0" . $archived_guard
+        . ($pilot ? ' AND (pb.workspace_enabled=0 OR pl.is_done=0)' : '')
         . ' AND ' . project_board_scope_sql('pb', $user)
         . ' AND ' . project_front_scope_sql('pc.board_id', 'pc.front_id', $user);
-
-    $count_row = db_fetch_one('SELECT COUNT(*) AS total ' . $scoped, [$user_id]);
-    $overdue_row = db_fetch_one('SELECT COUNT(*) AS total ' . $scoped . ' AND pc.due_date IS NOT NULL AND pc.due_date < NOW()', [$user_id]);
+    $params = [$user_id];
+    if ($search !== '') {
+        $scoped .= ' AND pc.title LIKE ?';
+        $params[] = '%' . project_board_filter_escape_like($search) . '%';
+    }
+    $count_row = db_fetch_one('SELECT COUNT(*) AS total, SUM(pc.due_date < NOW()) AS overdue, '
+        . ($pilot ? 'MAX(pb.workspace_enabled)' : '0') . ' AS has_workspace ' . $scoped, $params);
 
     $limit = max(1, min(20, $limit));
     $items = db_fetch_all(
-        'SELECT pc.id, pc.title, pc.board_id, pb.name AS board_name, pc.due_date '
+        'SELECT pc.id, pc.title, pc.board_id, pb.name AS board_name, pc.due_date, '
+            . ($pilot ? 'pb.workspace_enabled, IF(pb.workspace_enabled,pf.name,NULL) AS front_name ' : '0 AS workspace_enabled,NULL AS front_name ')
             . $scoped
-            . ' ORDER BY (pc.due_date IS NULL) ASC, pc.due_date ASC, pc.id DESC LIMIT ' . $limit,
-        [$user_id]
+            . ' ORDER BY (pc.due_date IS NULL) ASC, pc.due_date ASC, pc.id DESC LIMIT ' . $limit . ' OFFSET ' . (($page - 1) * $limit),
+        $params
     );
 
     foreach ($items as $key => $item) {
         $due = (string) ($item['due_date'] ?? '');
         $items[$key]['is_overdue'] = $due !== '' && strtotime($due) < time();
+        $items[$key]['due_display'] = $due === '' ? '' : format_date($due, 'd/m/Y');
+        $items[$key]['url'] = url('project', ['board_id'=>(int) $item['board_id'], 'tab'=>'board', 'card_id'=>(int) $item['id']]);
     }
 
     return [
         'count' => (int) ($count_row['total'] ?? 0),
-        'overdue_count' => (int) ($overdue_row['total'] ?? 0),
+        'overdue_count' => (int) ($count_row['overdue'] ?? 0),
+        'has_workspace' => !empty($count_row['has_workspace']),
         'items' => $items,
     ];
 }

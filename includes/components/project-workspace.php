@@ -39,7 +39,7 @@ if (!$workspace_enabled): ?>
     </details>
     <?php return;
 endif;
-$fronts = project_workspace_fronts($project_board_id, $user);
+$fronts = $project_fronts;
 $front_options = [0=>t('No workstream')] + array_column($fronts,'name','id');
 $deliveries = project_workspace_deliveries($project_board_id);
 $delivery_options = [0=>t('No delivery')] + array_column($deliveries,'name','id');
@@ -50,6 +50,14 @@ $card_options = array_column($project_cards,'title','id');
     <a class="fd-button" href="<?= e(url('project',['board_id'=>$project_board_id,'tab'=>'board'])) ?>" <?= !$workspace_general ? 'aria-current="page"' : '' ?>><?= e(t('Board')) ?></a>
 </nav>
 <?php if (!$workspace_general): ?>
+    <?php if ($selected_front):
+        $documents = project_workspace_documents($project_board_id, $user, $selected_front); ?>
+        <section class="fd-card p-4 mb-4"><h2><?= e($front_options[$selected_front]) ?> · <?= e(t('Documentation')) ?></h2>
+            <?php foreach ($documents as $doc): ?>
+                <p><a href="<?= e($doc['url'] ?: attachment_download_url($doc)) ?>"><?= e($doc['title']) ?></a></p>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
     <?php if ($project_role !== 'viewer' && $card_options): ?>
         <details class="fd-card p-4 mb-4"><summary><?= e(t('Organize card')) ?></summary>
             <?php $form('card-scope'); $select(t('Project card'),'card_id',$card_options);
@@ -62,17 +70,19 @@ $card_options = array_column($project_cards,'title','id');
     <?php endif; return; endif;
 $manager = get_user((int) $project_board['manager_id']);
 $documents = project_workspace_documents($project_board_id, $user);
-$blockers = project_workspace_blockers($project_board_id, $user);
+$blockers = $project_blockers;
+$next = project_workspace_next_deliveries([$project_board_id], $user)[$project_board_id] ?? null;
 ?>
 <div class="space-y-4">
-    <section class="fd-card p-4"><h2><?= e(t('Project objective')) ?></h2>
+    <div class="fd-card p-4"><?php project_render_next_delivery($project_board_id, $next, $project_role === 'manager'); ?></div>
+    <section data-project-objective class="fd-card p-4"><h2><?= e(t('Project objective')) ?></h2>
         <p><?= nl2br(e($project_board['objective'])) ?></p><p><?= e(t('Project lead')) ?> · <?= e(trim(($manager['first_name'] ?? '') . ' ' . ($manager['last_name'] ?? ''))) ?></p>
     </section>
-    <section class="fd-card p-4"><h2><?= e(t('Blockers')) ?></h2>
+    <section data-project-blockers class="fd-card p-4"><h2><?= e(t('Blockers')) ?></h2>
         <?php if (!$blockers): ?><p><?= e(t('No visible blockers')) ?></p><?php endif; ?>
         <?php foreach ($blockers as $blocker): ?>
             <p><a href="<?= e(url('project',['board_id'=>$project_board_id,'tab'=>'board','card_id'=>$blocker['card_id']])) ?>"><?= e($blocker['title']) ?></a>
-                · <?= e($blocker['reason']) ?> · <?= e($blocker['next_actor']) ?></p>
+                · <?= e($blocker['reason']) ?> · <?= e($blocker['next_actor']) ?> · <time datetime="<?= e(str_replace(' ', 'T', $blocker['started_at'])) ?>"><?= e(format_date($blocker['started_at'])) ?></time></p>
             <?php if ($project_role !== 'viewer') { $form('resolve'); ?>
                 <input type="hidden" name="card_id" value="<?= (int) $blocker['card_id'] ?>">
                 <?php $submit(t('Resolve blocker')); } ?>
@@ -84,10 +94,17 @@ $blockers = project_workspace_blockers($project_board_id, $user);
         <?php endforeach; ?>
     </section>
     <?php if ($fronts): ?><section class="fd-card p-4"><h2><?= e(t('Workstreams')) ?></h2>
-        <ul><?php foreach ($fronts as $front): ?><li><?= e($front['name']) ?></li><?php endforeach; ?></ul>
+        <ul><?php foreach ($fronts as $front): ?><li><a href="<?= e(url('project',['board_id'=>$project_board_id,'tab'=>'board','front_id'=>$front['id']])) ?>"><?= e($front['name']) ?></a></li><?php endforeach; ?></ul>
     </section><?php endif; ?>
+    <?php if ($deliveries): ?>
+        <section class="fd-card p-4"><h2><?= e(t('Deliveries')) ?></h2>
+            <ul><?php foreach ($deliveries as $delivery): ?><li>
+                <?= e($delivery['name']) ?> · <?= e(format_date($delivery['due_date'], 'd/m/Y')) ?> · <?= e($delivery['owner_name']) ?> · <?= e($delivery['status'] === 'delivered' ? t('Delivered') : t('Open')) ?>
+            </li><?php endforeach; ?></ul>
+        </section>
+    <?php endif; ?>
     <?php if ($project_role === 'manager'): ?>
-        <details class="fd-card p-4"><summary><?= e(t('Manage project')) ?></summary>
+        <details class="fd-card p-4" data-project-settings><summary><?= e(t('Manage project')) ?></summary>
             <?php $form('settings'); ?>
             <label class="block"><?= e(t('Objective')) ?> <textarea name="objective" class="form-input"><?= e($project_board['objective']) ?></textarea></label>
             <?php $select(t('Project lead'),'manager_id',$people,$project_board['manager_id']); $submit(t('Save project')); ?>
@@ -100,7 +117,7 @@ $blockers = project_workspace_blockers($project_board_id, $user);
             <?php if ($fronts) { $form('front-member'); $select(t('Workstream'),'front_id',array_column($fronts,'name','id'));
                 $select(t('Member'),'user_id',$people); $select(t('Access'),'grant',[1=>t('Grant'),0=>t('Revoke')]); $submit(t('Update access')); } ?>
             <?php $form('delivery'); ?>
-            <label class="block"><?= e(t('New delivery')) ?> <input class="form-input" name="name" required></label>
+            <label class="block"><?= e(t('New delivery')) ?> <input class="form-input" name="name" data-delivery-name required></label>
             <label class="block"><?= e(t('Delivery date')) ?> <input class="form-input" type="date" name="due_date" required></label>
             <?php $select(t('Delivery owner'),'owner_id',$people); $submit(t('Add delivery')); ?>
             <?php $form('document'); ?>

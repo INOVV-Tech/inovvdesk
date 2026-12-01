@@ -17,6 +17,10 @@ ensure_project_governance_tables();
 $project_boards = project_boards_list(true, $user);
 $project_agents = function_exists('project_assignee_options') ? project_assignee_options() : [];
 $project_organizations = function_exists('get_organizations') ? get_organizations(true) : [];
+$show_archived = ($_GET['archived'] ?? '') === '1';
+$pilot_ids = array_column(array_filter($project_boards, static fn($board) =>
+    !empty($board['workspace_enabled']) && empty($board['is_archived'])), 'id');
+$next_deliveries = project_workspace_next_deliveries($pilot_ids, $user);
 
 require_once BASE_PATH . '/includes/header.php';
 ?>
@@ -42,7 +46,7 @@ require_once BASE_PATH . '/includes/header.php';
             </button>
         </div>
     <?php else: ?>
-        <?php project_render_board_grid($project_boards); ?>
+        <?php project_render_board_grid($project_boards, $project_organizations, $next_deliveries, $show_archived); ?>
     <?php endif; ?>
 </section>
 

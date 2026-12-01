@@ -61,35 +61,57 @@ Concluída no lote S1.
 **C10** - Projetos lista só projetos ativos visíveis, agrupados por empresa, com Alfa antes de Zeta na mesma empresa e projetos visíveis sem associação em “Sem empresa”. Conferir também um projeto arquivado e um de empresa fora do escopo (AC 1).
 Proof: `npm run e2e -- --grep "@pw010-carteira"`
 
+Concluída no lote S2.
+
 **C11** - Para entregas D−1 aberta, D+1 aberta e D−2 entregue, a lista e a Geral mostram o mesmo nome, data, responsável e impedimentos visíveis de D−1. O prazo de um cartão isolado em D−3 não altera a escolha (AC 2, 7).
 Proof: `npm run e2e -- --grep "@pw011-proxima"`
+
+Concluída no lote S2.
 
 **C12** - Entre duas entregas abertas na mesma data, a Geral exibe a de menor ID, inclusive se a de maior ID vier antes na ordem alfabética (AC 3).
 Proof: `npm run e2e -- --grep "@pw012-empate"`
 
+Concluída no lote S2.
+
 **C13** - Com zero entregas abertas, a Geral mostra “Nenhuma entrega planejada”. A ação de cadastrar a primeira aparece para gestão e fica ausente para leitura e execução (AC 4).
 Proof: `npm run e2e -- --grep "@pw013-sem-entrega"`
+
+Concluída no lote S2.
 
 **C14** - Após marcar a entrega destacada como entregue e recarregar, a próxima aberta passa a ser o destaque. O cartão sem entrega conserva a associação vazia (AC 5).
 Proof: `npm run e2e -- --grep "@pw014-entregue"`
 
+Concluída no lote S2.
+
 **C15** - Marcar Aguardando mantém o ID da coluna original e produz um único impedimento ativo com o motivo, o responsável pela próxima ação e a data de início informados ou registrados. Uma segunda tentativa não deixa dois ativos (AC 6, Relations).
 Proof: `npm run e2e -- --grep "@pw015-aguardando"`
+
+Concluída no lote S2.
 
 **C16** - Com um bloqueio na próxima entrega, um em outra entrega e um privado, a pessoa com leitura comum vê só o primeiro no destaque, com link para o cartão, e encontra o segundo na lista geral. Ao resolver o primeiro, o cartão identifica autor e instante da resolução, e o destaque mostra “Nenhum impedimento visível” (AC 7–8).
 Proof: `npm run e2e -- --grep "@pw016-impedimentos"`
 
+Concluída no lote S2.
+
 **C17** - Após salvar e reabrir a Geral, a equipe lê o objetivo, gestor e documentos comuns de título + link ou arquivo. Materiais de uma frente restrita aparecem somente no escopo autorizado da frente. Usar um upload admitido e um recusado pela política de tipo ou tamanho do helpdesk (AC 9).
 Proof: `npm run e2e -- --grep "@pw017-documentacao"`
+
+Concluída no lote S2.
 
 **C18** - Selecionar Back-end no Quadro retorna exatamente os cartões visíveis dessa frente. Limpar o filtro volta a incluir cartão sem frente e cartão da outra frente autorizada, respeitando a visibilidade do leitor (Flow, AC 9–12).
 Proof: `npm run e2e -- --grep "@pw018-filtro-frente"`
 
+Concluída no lote S2.
+
 **C19** - Com seis tarefas próprias abertas e outra atribuída a um colega, Trabalho mantém a prévia de cinco por prazo crescente, com prazo ausente ao final. Em Ver todas, buscar a sexta por título abre seu detalhe em Trabalho com projeto, frente e prazo. Fechar preserva filtro, lista e foco na ação de origem (AC 16).
 Proof: `npm run e2e -- --grep "@pw019-sexta"`
 
+Concluída no lote S2.
+
 **C20** - GET project-my-cards devolve 200 com itens próprios, total e próxima página quando disponível. As páginas cobrem as seis tarefas uma vez. Uma página inválida devolve 400 e uma sessão cliente, 403. Um filtro sem resultados dá zero itens, estado vazio e ação de limpar no navegador (AC 16, Surface).
 Proof: `npm run e2e -- --grep "@pw020-paginacao"`
+
+Concluída no lote S2.
 
 ### S3 · Quem pode ler tickets e relatórios
 
@@ -277,6 +299,11 @@ Cada par consecutivo também ultrapassa o limite, já descontados os caminhos re
 - S1 concluiu C1–C9. Os nove seletores passaram no ambiente descartável. C1 também restaurou o esquema anterior completo antes de executar a atualização duas vezes.
 - A INOVV manteve o mecanismo e os critérios aprovados durante o lote.
 - O próximo lote começa em C10. Os formulários de frente, entrega, documentação, impedimento e associação de cartão já exercitam a matriz de acesso.
+
+- S2 concluiu C10–C20. As vinte provas de S1 e S2 passaram juntas. O próximo lote começa em C21.
+- A INOVV manteve os critérios e a sequência. A carteira abre na lista ativa e oferece acesso aos arquivados. O detalhe das tarefas do piloto abre em Trabalho e devolve o foco ao item.
+- Na prova C19, o seletor de tipo do campo foi substituído pelo rótulo acessível porque o calendário instalado muda o tipo do controle. A prova exige que o campo de prazo esteja visível e vazio na sexta tarefa. No PowerShell, o executável Node do Playwright aceita o seletor agrupado sem o `cmd.exe` interpretar a barra vertical.
+- O teste suplementar `tests/work-queues-test.php` falha na asserção de enriquecimento de minutos da fila de cliente. O mesmo comando sobre uma cópia de `c50661e` apresentou a mesma falha. A fila e o teste permanecem idênticos à base.
 
 <details>
 <summary>Base de medição por grupo</summary>

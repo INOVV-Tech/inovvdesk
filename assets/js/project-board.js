@@ -15,9 +15,13 @@
 (function () {
     var gridRoot = document.querySelector('[data-projects-surface]');
     var boardRoot = document.querySelector('[data-project-board]');
-    if (!gridRoot && !boardRoot) return;
-
-    var root = boardRoot || gridRoot;
+    var root = boardRoot || gridRoot || document.querySelector('[data-work-card-browser]');
+    if (!root) return;
+    var firstDelivery = root.querySelector('[data-first-delivery]');
+    if (firstDelivery) firstDelivery.addEventListener('click', function () {
+        root.querySelector('[data-project-settings]').open = true;
+        root.querySelector('[data-delivery-name]').focus();
+    });
     var cfg = window.appConfig || {};
     var API = cfg.apiUrl || ('index.php?page=api');
 
