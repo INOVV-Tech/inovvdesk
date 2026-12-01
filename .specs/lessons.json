@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "promote_threshold": 2,
+  "window_days": 45,
+  "quarantine_threshold": 2,
+  "next_id": 7,
+  "lessons": [
+    {
+      "id": "L-001",
+      "key": "ac_gap::execute cada operacao com a sessao do papel que o criterio identifica e confira a alteracao persistida",
+      "text": "Execute cada operação com a sessão do papel que o critério identifica e confira a alteração persistida.",
+      "signal": "ac_gap",
+      "scope": "autorização",
+      "status": "candidate",
+      "features": [
+        "project-workspace"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C4, C51 (verification.md, rodada 1) (autorização)"
+      ],
+      "created": "2026-12-01T03:46:06Z",
+      "last_seen": "2026-12-01T03:46:06Z"
+    },
+    {
+      "id": "L-002",
+      "key": "ac_gap::confira no navegador os contadores e a lista visivel depois de cada mudanca de estado",
+      "text": "Confira no navegador os contadores e a lista visível depois de cada mudança de estado.",
+      "signal": "ac_gap",
+      "scope": "interface",
+      "status": "candidate",
+      "features": [
+        "project-workspace"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C6, C48 (verification.md, rodada 1) (interface)"
+      ],
+      "created": "2026-12-01T03:46:06Z",
+      "last_seen": "2026-12-01T03:46:06Z"
+    },
+    {
+      "id": "L-003",
+      "key": "ac_gap::use valores distinguiveis por campo para provar o conteudo presente ou ausente na resposta",
+      "text": "Use valores distinguíveis por campo para provar o conteúdo presente ou ausente na resposta.",
+      "signal": "ac_gap",
+      "scope": "interface",
+      "status": "candidate",
+      "features": [
+        "project-workspace"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C28, C37 (verification.md, rodada 1) (interface)"
+      ],
+      "created": "2026-12-01T03:46:06Z",
+      "last_seen": "2026-12-01T03:46:06Z"
+    },
+    {
+      "id": "L-004",
+      "key": "spec_deviation::exercite o percurso desde a entrada disponivel ao usuario ate o efeito persistido",
+      "text": "Exercite o percurso desde a entrada disponível ao usuário até o efeito persistido.",
+      "signal": "spec_deviation",
+      "scope": "integração",
+      "status": "candidate",
+      "features": [
+        "project-workspace"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C30, C49, C56 (verification.md, rodada 1) (integração)"
+      ],
+      "created": "2026-12-01T03:46:06Z",
+      "last_seen": "2026-12-01T03:46:06Z"
+    },
+    {
+      "id": "L-005",
+      "key": "ac_gap::observe cada estado intermediario quando o criterio distingue arquivamento e desativacao",
+      "text": "Observe cada estado intermediário quando o critério distingue arquivamento e desativação.",
+      "signal": "ac_gap",
+      "scope": "histórico",
+      "status": "candidate",
+      "features": [
+        "project-workspace"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C39 (verification.md, rodada 1) (histórico)"
+      ],
+      "created": "2026-12-01T03:46:06Z",
+      "last_seen": "2026-12-01T03:46:06Z"
+    },
+    {
+      "id": "L-006",
+      "key": "ac_gap::em um teste de rollback comprove que a tentativa alcancou o ponto de falha entre as duas gravacoes",
+      "text": "Em um teste de rollback, comprove que a tentativa alcançou o ponto de falha entre as duas gravações.",
+      "signal": "ac_gap",
+      "scope": "transações",
+      "status": "candidate",
+      "features": [
+        "project-workspace"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C53 (verification.md, rodada 1) (transações)"
+      ],
+      "created": "2026-12-01T03:46:06Z",
+      "last_seen": "2026-12-01T03:46:06Z"
+    }
+  ]
+}
