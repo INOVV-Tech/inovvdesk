@@ -27,7 +27,18 @@ test('@pw001-identidade migração conserva quadro, relações e arquivo', async
     WHERE b.id=${f.a.id} ORDER BY c.id`);
   const before = snapshot();
   expect(lines(before)).toHaveLength(2);
-  dbQuery('ALTER TABLE project_boards DROP COLUMN workspace_enabled');
+  // Recreate the legacy layout in this fresh, disposable installation.
+  for (const table of ['project_blockers','project_documents','project_front_members','project_fronts','project_deliveries']) {
+    expect(count(table), 'legacy fixture starts before any pilot data').toBe(0);
+  }
+  expect(count('project_boards WHERE workspace_enabled=1')).toBe(0);
+  dbQuery(`ALTER TABLE project_cards DROP FOREIGN KEY fk_card_front_scope, DROP FOREIGN KEY fk_card_delivery_scope;
+    ALTER TABLE project_cards DROP COLUMN front_id, DROP COLUMN delivery_id;
+    DROP TABLE project_blockers,project_documents,project_front_members;
+    DROP TABLE project_fronts,project_deliveries;
+    ALTER TABLE project_board_members DROP COLUMN project_role;
+    ALTER TABLE project_lists DROP COLUMN is_done;
+    ALTER TABLE project_boards DROP COLUMN workspace_enabled, DROP COLUMN manager_id, DROP COLUMN objective`);
   for (let i=0; i<2; i++) {
     await admin.r.get('/upgrade.php');
     expect(state('project_boards','workspace_enabled',f.a.id)).toBe('0');
@@ -42,8 +53,9 @@ test('@pw002-ativacao instalação, atualização e ativação explícita por qu
   const counts = () => [count('tickets'), count('ticket_time_entries'), count('project_deliveries'), count('project_front_members')];
   expect(state('project_boards','workspace_enabled',f.a.id)).toBe('0');
   const before = counts();
-  dbQuery('ALTER TABLE project_boards DROP COLUMN workspace_enabled');
+  dbQuery('ALTER TABLE project_boards CHANGE workspace_enabled saved_workspace_enabled TINYINT(1) NOT NULL DEFAULT 0');
   expect((await s.r.get(boardUrl(f.a.id))).status()).toBe(200);
+  dbQuery('UPDATE project_boards SET workspace_enabled=saved_workspace_enabled WHERE saved_workspace_enabled=1; ALTER TABLE project_boards DROP COLUMN saved_workspace_enabled');
   expect(state('project_boards','workspace_enabled',f.a.id)).toBe('0');
   expect(count('project_lists WHERE is_done=1 AND board_id='+f.a.id)).toBe(0);
   for (const field of ['organization_id','manager_id','members_reviewed','final_list_id']) {
@@ -160,6 +172,9 @@ test('@pw006-revogacao releituras e totais na sessão aberta', async () => {
     expect((await (await person.r.get(api('app-home'))).json()).home.projects.count).toBe(granted?2:1);
     expect((await (await person.r.get(api('get-notification-count'))).json()).unread_count).toBe(granted?2:1);
     expect((await person.detail(hidden)).status()).toBe(granted?200:404);
+    const savedLink = await person.r.get(boardUrl(f.a.id,'board')+'&card_id='+hidden);
+    expect(savedLink.status()).toBe(granted?200:404);
+    if (!granted) expect(await savedLink.text()).not.toContain(privateName);
   }
 });
 

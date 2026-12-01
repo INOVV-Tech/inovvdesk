@@ -141,7 +141,7 @@ function app_feed_project_cards(array $user, int $limit = 5): array
             'board_name' => (string) ($card['board_name'] ?? ''),
             'due_date' => $card['due_date'] ?? null,
             'is_overdue' => !empty($card['is_overdue']),
-            'url' => $board_id > 0 ? url('project', ['board_id' => $board_id]) : null,
+            'url' => $board_id > 0 ? url('project', ['board_id' => $board_id, 'tab' => 'board', 'card_id' => (int) $card['id']]) : null,
         ];
     }
 

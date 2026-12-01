@@ -34,7 +34,7 @@ function project_can_manage(?array $user = null): bool
 function project_can_view_board(?array $board, ?array $user = null): bool
 {
     $user = $user ?? (function_exists('current_user') ? current_user() : null);
-    if (!project_is_staff_user($user)) {
+    if (!$board || !project_is_staff_user($user)) {
         return false;
     }
     if (in_array((string) ($user['role'] ?? ''), ['admin'], true)) {
@@ -67,7 +67,10 @@ function project_can_view_board(?array $board, ?array $user = null): bool
  */
 function project_can_manage_board(?array $board, ?array $user = null): bool
 {
-    return project_can_view_board($board, $user);
+    if (!project_can_view_board($board, $user)) {
+        return false;
+    }
+    return empty($board['workspace_enabled']) || project_workspace_role($board, $user) === 'manager';
 }
 
 /**
@@ -107,7 +110,7 @@ function project_board_members_for_board($board_id): array
     }
 
     return db_fetch_all(
-        "SELECT u.id, u.first_name, u.last_name, u.email, u.role
+        "SELECT u.id, u.first_name, u.last_name, u.email, u.role, m.*
          FROM project_board_members m
          JOIN users u ON u.id = m.user_id
          WHERE m.board_id = ?
@@ -202,8 +205,20 @@ function project_board_member_remove(int $board_id, int $user_id): bool
         throw new InvalidArgumentException(project_validation_message('At least one member is required.'));
     }
 
-    db_delete('project_board_members', 'board_id = ? AND user_id = ?', [$board_id, $user_id]);
-    return true;
+    $db = get_db();
+    $db->beginTransaction();
+    try {
+        if (table_exists('project_front_members')) {
+            db_query('DELETE fm FROM project_front_members fm JOIN project_fronts f ON f.id=fm.front_id
+                WHERE f.board_id=? AND fm.user_id=?', [$board_id, $user_id]);
+        }
+        db_delete('project_board_members', 'board_id = ? AND user_id = ?', [$board_id, $user_id]);
+        $db->commit();
+        return true;
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
 }
 
 /**

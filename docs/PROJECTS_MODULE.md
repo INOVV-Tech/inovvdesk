@@ -15,8 +15,8 @@ Domínio novo e independente de tickets: **Projects** → **Boards** (quadros) �
   Clients e Reports.
 - Uso: **Agentes e Admins**. Clientes (`role = user`) não acessam (redirect
   para Work) e não recebem o item de navegação.
-- Admin = acesso total. Agent = acesso total aos quadros. Permissão por quadro
-  (membros convidados) é pós-MVP.
+- O administrador acessa todos os quadros. Nos quadros legados, o agente acessa os projetos em que é membro ou tem permissão por empresa. Na página do quadro, o administrador pode habilitar o piloto depois de revisar empresa, gestor, membros, papéis e coluna final.
+- No piloto, o agente acompanha, executa ou gerencia cada projeto segundo seu papel local. O acesso por empresa concede acompanhamento. A frente restrita exige convite explícito ou gestão local, inclusive para abrir o cartão ou baixar um arquivo por um link salvo.
 - Código, símbolos e nomes de banco em **inglês** (regra de
   `product-architecture-refactor.md`). Strings de UI via `t()` com
   `en.php` como fonte e `pt.php` como tradução obrigatória (teste

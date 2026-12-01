@@ -31,7 +31,7 @@ function project_cards_for_board($board_id, array $filters = []): array
         return [];
     }
 
-    $where = ['board_id = ?', 'is_archived = 0'];
+    $where = ['board_id = ?', 'is_archived = 0', project_front_scope_sql('project_cards.board_id', 'project_cards.front_id', current_user())];
     $params = [$board_id];
 
     $filter_assignee = $filters['assignee'] ?? 'all';
@@ -154,7 +154,9 @@ function project_cards_for_list($list_id): array
     }
 
     return db_fetch_all(
-        "SELECT * FROM project_cards WHERE list_id = ? AND is_archived = 0 ORDER BY sort_order ASC, created_at DESC, id DESC",
+        "SELECT * FROM project_cards WHERE list_id = ? AND is_archived = 0 AND "
+            . project_front_scope_sql('project_cards.board_id', 'project_cards.front_id', current_user())
+            . " ORDER BY sort_order ASC, created_at DESC, id DESC",
         [$list_id]
     );
 }
@@ -172,8 +174,9 @@ function project_archived_cards_for_board($board_id): array
     }
 
     return db_fetch_all(
-        "SELECT * FROM project_cards WHERE board_id = ? AND is_archived = 1
-         ORDER BY archived_at DESC, id DESC",
+        "SELECT * FROM project_cards WHERE board_id = ? AND is_archived = 1 AND "
+            . project_front_scope_sql('project_cards.board_id', 'project_cards.front_id', current_user())
+            . " ORDER BY archived_at DESC, id DESC",
         [$board_id]
     );
 }
@@ -953,7 +956,7 @@ function project_card_attachment_delete(int $attachment_id): bool
 function project_card_detail_model(int $card_id): ?array
 {
     $card = project_card_get($card_id);
-    if (!$card) {
+    if (!project_can_read_card($card)) {
         return null;
     }
 
@@ -968,6 +971,7 @@ function project_card_detail_model(int $card_id): ?array
 
     return [
         'card' => $card,
+        'actions' => ['can_execute' => in_array(project_workspace_role(project_board_get($card['board_id'])), ['manager','contributor'], true)],
         'description_html' => project_card_description_html((string) ($card['description'] ?? '')),
         'comments' => project_card_comments_for_card($card_id),
         'checklists' => project_card_checklists_for_card($card_id),
@@ -994,7 +998,9 @@ function project_card_work_summary(array $user, int $limit = 5): array
     $archived_guard = project_card_archived_column_exists() ? ' AND pc.is_archived = 0' : '';
     $scoped = "FROM project_cards pc
                JOIN project_boards pb ON pb.id = pc.board_id
-               WHERE pc.assignee_id = ? AND pb.is_archived = 0" . $archived_guard;
+               WHERE pc.assignee_id = ? AND pb.is_archived = 0" . $archived_guard
+        . ' AND ' . project_board_scope_sql('pb', $user)
+        . ' AND ' . project_front_scope_sql('pc.board_id', 'pc.front_id', $user);
 
     $count_row = db_fetch_one('SELECT COUNT(*) AS total ' . $scoped, [$user_id]);
     $overdue_row = db_fetch_one('SELECT COUNT(*) AS total ' . $scoped . ' AND pc.due_date IS NOT NULL AND pc.due_date < NOW()', [$user_id]);
@@ -1054,5 +1060,10 @@ function project_card_due_alert_candidates(int $soon_minutes = 30): array
                ORDER BY pc.due_date ASC, pc.id DESC'
     );
 
-    return ['due_soon' => $due_soon, 'overdue' => $overdue];
+    $visible_to_assignee = static function (array $card): bool {
+        $assignee = get_user((int) $card['assignee_id']);
+        return $assignee && !empty($assignee['is_active']) && project_can_read_card($card, $assignee);
+    };
+    return ['due_soon' => array_values(array_filter($due_soon, $visible_to_assignee)),
+        'overdue' => array_values(array_filter($overdue, $visible_to_assignee))];
 }

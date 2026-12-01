@@ -15,13 +15,12 @@
 
         var uploadUrl = options.uploadUrl || '';
         var csrfToken = options.csrfToken || '';
-        var ticketId = options.ticketId || 0;
 
         // ── Toolbar image button → file picker instead of URL prompt ─────
         var toolbar = quill.getModule('toolbar');
         if (toolbar) {
             toolbar.addHandler('image', function () {
-                openFilePicker(quill, uploadUrl, csrfToken, ticketId);
+                openFilePicker(quill, uploadUrl, csrfToken, options);
             });
         }
 
@@ -38,7 +37,7 @@
                     e.stopImmediatePropagation();
                     var file = item.getAsFile();
                     if (file) {
-                        uploadAndInsert(quill, file, uploadUrl, csrfToken, ticketId);
+                        uploadAndInsert(quill, file, uploadUrl, csrfToken, options);
                     }
                     return;
                 }
@@ -64,7 +63,7 @@
             e.stopImmediatePropagation();
 
             for (var j = 0; j < imageFiles.length; j++) {
-                uploadAndInsert(quill, imageFiles[j], uploadUrl, csrfToken, ticketId);
+                uploadAndInsert(quill, imageFiles[j], uploadUrl, csrfToken, options);
             }
         }, true);
 
@@ -93,14 +92,14 @@
     /**
      * Open native file picker for image selection.
      */
-    function openFilePicker(quill, uploadUrl, csrfToken, ticketId) {
+    function openFilePicker(quill, uploadUrl, csrfToken, options) {
         var input = document.createElement('input');
         input.setAttribute('type', 'file');
         input.setAttribute('accept', 'image/png, image/jpeg, image/gif, image/webp');
         input.click();
         input.addEventListener('change', function () {
             if (input.files && input.files[0]) {
-                uploadAndInsert(quill, input.files[0], uploadUrl, csrfToken, ticketId);
+                uploadAndInsert(quill, input.files[0], uploadUrl, csrfToken, options);
             }
         });
     }
@@ -108,7 +107,7 @@
     /**
      * Upload an image file and insert it into the editor.
      */
-    function uploadAndInsert(quill, file, uploadUrl, csrfToken, ticketId) {
+    function uploadAndInsert(quill, file, uploadUrl, csrfToken, options) {
         var range = quill.getSelection(true);
         var index = range ? range.index : quill.getLength();
 
@@ -116,8 +115,15 @@
         var formData = new FormData();
         formData.append('file', file, file.name || ('paste-' + Date.now() + '.png'));
         formData.append('csrf_token', csrfToken);
-        if (ticketId) {
-            formData.append('ticket_id', ticketId);
+        if (options.getCardId) {
+            var cardId = options.getCardId();
+            if (!cardId) {
+                showToast(options.saveCardFirst);
+                return;
+            }
+            formData.append('card_id', cardId);
+        } else if (options.ticketId) {
+            formData.append('ticket_id', options.ticketId);
         } else {
             formData.append('purpose', 'editor-image');
         }

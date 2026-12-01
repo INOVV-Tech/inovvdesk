@@ -1646,6 +1646,13 @@ if (!$check) {
     }
 }
 
+try {
+    require_once BASE_PATH . '/includes/modules/projects/workspace-migration.php';
+    project_workspace_migrate(get_db());
+} catch (Throwable $e) {
+    $messages[] = 'ERROR: Project workspace migration: ' . $e->getMessage();
+}
+
 if (empty($messages)) {
     $messages[] = "Database is up to date; no changes were required.";
 }

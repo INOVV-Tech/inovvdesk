@@ -206,6 +206,7 @@ function global_search_projects(string $query, array $user, int $limit): array
     $sql = "SELECT id, name, description, color
             FROM project_boards
             WHERE is_archived = 0 AND (name LIKE ? OR description LIKE ?)";
+    $sql .= ' AND ' . project_board_scope_sql('project_boards', $user);
     $sql .= " ORDER BY name ASC LIMIT " . max(1, min(20, $limit));
 
     $items = [];
@@ -242,6 +243,8 @@ function global_search_cards(string $query, array $user, int $limit): array
             FROM project_cards pc
             JOIN project_boards pb ON pb.id = pc.board_id
             WHERE pb.is_archived = 0 AND (pc.title LIKE ? OR pc.description LIKE ?)" . $archived_guard;
+    $sql .= ' AND ' . project_board_scope_sql('pb', $user)
+        . ' AND ' . project_front_scope_sql('pc.board_id', 'pc.front_id', $user);
     $sql .= " ORDER BY pc.updated_at DESC, pc.created_at DESC LIMIT " . max(1, min(20, $limit));
 
     $items = [];
@@ -255,8 +258,8 @@ function global_search_cards(string $query, array $user, int $limit): array
                 ? project_priority_label((string) ($card['priority'] ?? 'medium'))
                 : '',
             'url' => function_exists('url')
-                ? url('project', ['board_id' => (int) ($card['board_id'] ?? 0)])
-                : 'index.php?page=project&board_id=' . (int) ($card['board_id'] ?? 0),
+                ? url('project', ['board_id' => (int) $card['board_id'], 'tab' => 'board', 'card_id' => (int) $card['id']])
+                : 'index.php?page=project&board_id=' . (int) $card['board_id'] . '&tab=board&card_id=' . (int) $card['id'],
         ];
     }
 

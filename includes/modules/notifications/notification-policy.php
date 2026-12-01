@@ -271,6 +271,13 @@ function should_send_project_card_email(string $event, array $card = [], array $
 {
     $event = project_card_event_normalize($event);
 
+    if (!empty($card['id']) && function_exists('project_can_read_card') && !empty($card['assignee_id'])) {
+        $assignee = get_user((int) $card['assignee_id']);
+        if (!$assignee || !project_can_read_card(project_card_get((int) $card['id']), $assignee)) {
+            return false;
+        }
+    }
+
     switch ($event) {
         case 'project.card.assigned':
             if (!empty($context['assignment_is_self'])) {

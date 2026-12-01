@@ -684,6 +684,9 @@ CREATE TABLE IF NOT EXISTS app_sessions (
 
 -- Project boards (Trello-style project management)
 CREATE TABLE IF NOT EXISTS project_boards (
+    workspace_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    objective TEXT NULL,
+    manager_id INT NULL,
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     description TEXT NULL,
@@ -704,6 +707,7 @@ CREATE TABLE IF NOT EXISTS project_boards (
 -- Project board members (per-board permission model: agent access is
 -- membership-scoped; admins bypass membership)
 CREATE TABLE IF NOT EXISTS project_board_members (
+    project_role ENUM('viewer','contributor','manager') NULL,
     board_id INT NOT NULL,
     user_id INT NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -715,6 +719,7 @@ CREATE TABLE IF NOT EXISTS project_board_members (
 
 -- Project board lists (columns)
 CREATE TABLE IF NOT EXISTS project_lists (
+    is_done TINYINT(1) NOT NULL DEFAULT 0,
     id INT AUTO_INCREMENT PRIMARY KEY,
     board_id INT NOT NULL,
     name VARCHAR(255) NOT NULL,
@@ -725,8 +730,55 @@ CREATE TABLE IF NOT EXISTS project_lists (
     INDEX idx_project_lists_board_order (board_id, sort_order)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Workspace entities
+CREATE TABLE IF NOT EXISTS project_fronts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    board_id INT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    visibility ENUM('shared','restricted') NOT NULL,
+    UNIQUE KEY (board_id,id),
+    FOREIGN KEY (board_id) REFERENCES project_boards(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS project_front_members (
+    front_id INT NOT NULL,
+    user_id INT NOT NULL,
+    PRIMARY KEY (front_id,user_id),
+    FOREIGN KEY (front_id) REFERENCES project_fronts(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS project_deliveries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    board_id INT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    due_date DATE NOT NULL,
+    owner_id INT NOT NULL,
+    status ENUM('open','delivered') NOT NULL DEFAULT 'open',
+    UNIQUE KEY (board_id,id),
+    KEY (board_id,status,due_date,id),
+    FOREIGN KEY (board_id) REFERENCES project_boards(id) ON DELETE CASCADE,
+    FOREIGN KEY (owner_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS project_documents (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    board_id INT NOT NULL,
+    front_id INT NULL,
+    title VARCHAR(255) NOT NULL,
+    url TEXT NULL,
+    filename VARCHAR(255) NULL UNIQUE,
+    original_name VARCHAR(255) NULL,
+    FOREIGN KEY (board_id) REFERENCES project_boards(id) ON DELETE CASCADE,
+    FOREIGN KEY (board_id,front_id) REFERENCES project_fronts(board_id,id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Project cards (tasks)
 CREATE TABLE IF NOT EXISTS project_cards (
+    front_id INT NULL,
+    delivery_id INT NULL,
+    CONSTRAINT fk_card_front_scope FOREIGN KEY (board_id,front_id) REFERENCES project_fronts(board_id,id),
+    CONSTRAINT fk_card_delivery_scope FOREIGN KEY (board_id,delivery_id) REFERENCES project_deliveries(board_id,id),
     id INT AUTO_INCREMENT PRIMARY KEY,
     board_id INT NOT NULL,
     list_id INT NOT NULL,
@@ -805,3 +857,19 @@ CREATE TABLE IF NOT EXISTS project_card_attachments (
     INDEX idx_project_card_attachments_card (card_id),
     INDEX idx_project_card_attachments_uploaded_by (uploaded_by)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS project_blockers (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    card_id INT NOT NULL,
+    reason TEXT NOT NULL,
+    next_actor VARCHAR(255) NOT NULL,
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_by INT NOT NULL,
+    resolved_at DATETIME NULL,
+    resolved_by INT NULL,
+    active_slot TINYINT GENERATED ALWAYS AS (IF(resolved_at IS NULL,1,NULL)) STORED,
+    UNIQUE KEY (card_id,active_slot),
+    FOREIGN KEY (card_id) REFERENCES project_cards(id) ON DELETE CASCADE,
+    FOREIGN KEY (started_by) REFERENCES users(id),
+    FOREIGN KEY (resolved_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -107,6 +107,7 @@
                 toast(data.error || '', 'error');
                 return;
             }
+            if (currentCardId !== parseInt(data.card && data.card.id, 10)) return;
             currentCard = data.card || currentCard;
             renderDetail(data);
             modal.querySelector('[data-project-card-detail-title]').textContent =
@@ -178,6 +179,14 @@
         renderComments(detail.comments || []);
         renderChecklists(detail.checklists || []);
         renderAttachments(detail.attachments || []);
+        var readOnly = detail.actions && detail.actions.can_execute === false;
+        modal.querySelectorAll('input, select, textarea').forEach(function (field) { field.disabled = readOnly; });
+        modal.querySelectorAll('button[data-project-action]').forEach(function (button) {
+            var action = button.getAttribute('data-project-action');
+            if (action !== 'card-detail-close' && action !== 'card-detail-cancel') button.hidden = readOnly;
+        });
+        modal.querySelectorAll('.project-comment-composer, .project-checklist-composer, .project-checklist-item-composer, .project-attachment-composer')
+            .forEach(function (composer) { composer.hidden = readOnly; });
         syncTitleInput();
         syncAssigneeSelect();
         syncDueInput();
@@ -329,7 +338,9 @@
         if (window.initQuillImageUpload) {
             window.initQuillImageUpload(commentEditor, {
                 uploadUrl: API + '&action=upload',
-                csrfToken: window.csrfToken || ''
+                csrfToken: window.csrfToken || '',
+                getCardId: document.querySelector('[data-project-workspace-tabs]') ? function () { return currentCardId; } : null,
+                saveCardFirst: modal.dataset.saveCardFirst
             });
         }
     }
@@ -845,6 +856,9 @@
             closeCardDetail();
         }
     });
+
+    var requestedCard = document.querySelector('[data-project-board][data-open-card]');
+    if (requestedCard && Number(requestedCard.dataset.openCard)) openCardDetail(requestedCard.dataset.openCard);
 
     // "Add card" uses this modal as the full create surface.
     window.openProjectCardCreate = function (listId) {

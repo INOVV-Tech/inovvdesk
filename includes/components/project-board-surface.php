@@ -67,6 +67,7 @@ function project_render_board_grid_card(array $board, bool $is_archived = false)
                 <span class="project-board-card-description"><?php echo e($board['description']); ?></span>
             <?php endif; ?>
         </a>
+        <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
         <div class="project-board-card-actions">
             <button type="button" class="project-icon-action" title="<?php echo e(t('Rename')); ?>"
                     data-project-action="board-open-edit" data-project-board-id="<?php echo $board_id; ?>">
@@ -82,6 +83,7 @@ function project_render_board_grid_card(array $board, bool $is_archived = false)
                 <?php echo get_icon('trash', 'w-4 h-4'); ?>
             </button>
         </div>
+        <?php endif; ?>
     </article>
     <?php
 }
@@ -105,6 +107,7 @@ function project_render_board_header(array $board): void
                 <p class="project-board-description"><?php echo e($board['description']); ?></p>
             <?php endif; ?>
         </div>
+        <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
         <div class="project-board-head-actions">
             <button type="button" class="fd-button fd-button--secondary fd-button--sm"
                     data-project-action="board-open-edit" data-project-board-id="<?php echo $board_id; ?>">
@@ -120,6 +123,7 @@ function project_render_board_header(array $board): void
                 <?php echo get_icon('trash', 'w-4 h-4 mr-1'); ?><?php echo e(t('Delete')); ?>
             </button>
         </div>
+        <?php endif; ?>
     </div>
     <?php
 }
@@ -191,7 +195,7 @@ function project_render_board_members(int $board_id, array $members, array $cand
  * archiving model — archived cards leave their list columns and are
  * restored from here.
  */
-function project_render_archived_column(array $archived_cards): void
+function project_render_archived_column(array $archived_cards, bool $can_execute = true): void
 {
     ?>
     <div class="project-column project-column--archived" data-project-archived-column>
@@ -203,7 +207,7 @@ function project_render_archived_column(array $archived_cards): void
         </button>
         <div class="project-cards project-archived-cards hidden" data-project-archived-cards>
             <?php foreach ($archived_cards as $card): ?>
-                <?php project_render_project_card($card, true); ?>
+                <?php project_render_project_card($card, true, $can_execute); ?>
             <?php endforeach; ?>
             <?php if (empty($archived_cards) === false): ?>
                 <button type="button" class="fd-button fd-button--secondary fd-button--sm w-full project-archived-collapse"
@@ -216,15 +220,16 @@ function project_render_archived_column(array $archived_cards): void
     <?php
 }
 
-function project_render_board(array $lists, array $cards_by_list): void
+function project_render_board(array $lists, array $cards_by_list, string $role = 'manager'): void
 {
     ?>
     <div class="project-board-wrapper" data-project-board-scope>
         <div class="project-board">
             <?php foreach ($lists as $list): ?>
-                <?php project_render_project_column($list, $cards_by_list[(int) ($list['id'] ?? 0)] ?? []); ?>
+                <?php project_render_project_column($list, $cards_by_list[(int) ($list['id'] ?? 0)] ?? [], $role); ?>
             <?php endforeach; ?>
 
+            <?php if ($role === 'manager'): ?>
             <div class="project-column project-column--composer">
                 <div class="project-column-header">
                     <span class="project-status-name"><?php echo e(t('Add list')); ?></span>
@@ -239,22 +244,24 @@ function project_render_board(array $lists, array $cards_by_list): void
                     </button>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
     </div>
     <?php
 }
 
-function project_render_project_column(array $list, array $cards): void
+function project_render_project_column(array $list, array $cards, string $role = 'manager'): void
 {
     $list_id = (int) ($list['id'] ?? 0);
     ?>
     <div class="project-column" data-project-list-id="<?php echo $list_id; ?>"
          data-project-list-name="<?php echo e((string) ($list['name'] ?? '')); ?>"
-         draggable="true" data-project-list-drag>
+         <?= $role === 'manager' ? 'draggable="true" data-project-list-drag' : '' ?>>
         <div class="project-column-header">
             <span class="project-drag-handle" aria-hidden="true"><?php echo get_icon('bars', 'w-4 h-4'); ?></span>
             <span class="project-status-name project-list-name"><?php echo e(project_list_label($list)); ?></span>
             <span class="project-list-count"><?php echo count($cards); ?></span>
+            <?php if ($role === 'manager'): ?>
             <span class="project-column-actions">
                 <button type="button" class="project-icon-action" title="<?php echo e(t('Rename')); ?>"
                         data-project-action="list-edit" data-project-list-id="<?php echo $list_id; ?>">
@@ -265,23 +272,26 @@ function project_render_project_column(array $list, array $cards): void
                     <?php echo get_icon('trash', 'w-3.5 h-3.5'); ?>
                 </button>
             </span>
+            <?php endif; ?>
         </div>
         <div class="project-cards" data-project-list="<?php echo $list_id; ?>">
             <?php foreach ($cards as $card): ?>
-                <?php project_render_project_card($card); ?>
+                <?php project_render_project_card($card, false, $role !== 'viewer'); ?>
             <?php endforeach; ?>
         </div>
+        <?php if ($role !== 'viewer'): ?>
         <div class="project-card-composer">
             <button type="button" class="project-card-composer-open fd-button fd-button--secondary fd-button--sm w-full"
                     data-project-action="card-open-create" data-project-list-id="<?php echo $list_id; ?>">
                 <?php echo get_icon('plus', 'w-4 h-4 mr-1'); ?><?php echo e(t('Add card')); ?>
             </button>
         </div>
+        <?php endif; ?>
     </div>
     <?php
 }
 
-function project_render_project_card(array $card, bool $is_archived = false): void
+function project_render_project_card(array $card, bool $is_archived = false, bool $can_execute = true): void
 {
     $card_priority = project_priority_normalize((string) ($card['priority'] ?? ''));
     $card_due = (string) ($card['due_date'] ?? '');
@@ -313,7 +323,7 @@ function project_render_project_card(array $card, bool $is_archived = false): vo
              data-project-card-id="<?php echo $card_id; ?>"
              data-project-card-json="<?php echo e(json_encode($card_json)); ?>"
              data-project-card-priority="<?php echo e($card_priority); ?>"
-             <?php echo $is_archived ? '' : 'draggable="true"'; ?>>
+             <?php echo $is_archived || !$can_execute ? '' : 'draggable="true"'; ?>>
         <div class="project-card-top">
             <?php if ($card_due !== ''): ?>
                 <span class="project-card-due<?php echo $card_is_overdue ? ' overdue' : ''; ?>">
@@ -336,13 +346,13 @@ function project_render_project_card(array $card, bool $is_archived = false): vo
                 </span>
             <?php endif; ?>
         </div>
-        <?php if ($is_archived): ?>
+        <?php if ($can_execute && $is_archived): ?>
             <button type="button" class="fd-button fd-button--secondary fd-button--sm w-full project-card-restore"
                     data-project-action="card-archive" data-project-card-id="<?php echo $card_id; ?>"
                     data-project-archived="1">
                 <?php echo get_icon('undo', 'w-3.5 h-3.5 mr-1'); ?><?php echo e(t('Restore card')); ?>
             </button>
-        <?php else: ?>
+        <?php elseif ($can_execute): ?>
             <select class="project-mobile-move" data-project-card-id="<?php echo $card_id; ?>"
                     aria-label="<?php echo e(t('Move to')); ?>"></select>
         <?php endif; ?>
@@ -356,11 +366,12 @@ function project_render_board_filters(array $state, int $board_id, array $agents
     $state_priority = (string) ($state['priority'] ?? 'all');
     $state_due = (string) ($state['due'] ?? 'all');
     $state_search = (string) ($state['search'] ?? '');
-    $clear_url = url('project', ['board_id' => $board_id]);
+    $clear_url = url('project', ['board_id' => $board_id, 'tab' => 'board']);
     ?>
     <form class="project-board-filters" method="get" action="index.php"
           aria-label="<?php echo e(t('Board filters')); ?>">
         <input type="hidden" name="page" value="project">
+        <input type="hidden" name="tab" value="board">
         <input type="hidden" name="board_id" value="<?php echo $board_id; ?>">
 
         <div class="project-filter-group project-filter-search">

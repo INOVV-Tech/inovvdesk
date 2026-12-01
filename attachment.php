@@ -154,7 +154,8 @@ $disposition = str_starts_with($mime, 'image/') ? 'inline' : 'attachment';
 header('Content-Type: ' . $mime);
 header('Content-Length: ' . filesize($resolved_path));
 header('Content-Disposition: ' . $disposition . '; filename="' . str_replace('"', '', $basename) . '"');
-header('Cache-Control: private, max-age=3600');
+header(!empty($attachment['project_card_id']) || !empty($attachment['project_document_id'])
+    ? 'Cache-Control: private, no-store' : 'Cache-Control: private, max-age=3600');
 header('X-Content-Type-Options: nosniff');
 
 readfile($resolved_path);

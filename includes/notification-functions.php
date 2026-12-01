@@ -137,7 +137,7 @@ function create_notifications_for_users(array $user_ids, string $type, ?int $tic
     $notified_user_ids = [];
 
     foreach ($users as $u) {
-        if ($ticket && !notification_is_visible_to_user([
+        if (($ticket || str_starts_with($type, 'project.card.')) && !notification_is_visible_to_user([
             'ticket_id' => $ticket_id,
             'type' => $type,
             'data' => $data,
@@ -419,6 +419,10 @@ function notification_is_relevant_to_regular_user(array $notification, array $us
  */
 function notification_is_visible_to_user(array $notification, array $user): bool
 {
+    if (str_starts_with((string) ($notification['type'] ?? ''), 'project.card.')) {
+        $data = get_notification_data_payload($notification);
+        return project_can_read_card(project_card_get((int) ($data['card_id'] ?? 0)), $user);
+    }
     $ticket_id = (int) ($notification['ticket_id'] ?? 0);
     if ($ticket_id <= 0) {
         return true;
@@ -557,7 +561,7 @@ function get_unread_notification_count(int $user_id): int
         ? 'AND is_resolved = 0' : '';
 
     $rows = db_fetch_all(
-        "SELECT id, ticket_id FROM notifications
+        "SELECT id, ticket_id, type, data FROM notifications
          WHERE user_id = ? AND is_read = 0 $resolved_filter
          ORDER BY created_at DESC",
         [$user_id]

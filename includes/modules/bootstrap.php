@@ -48,3 +48,4 @@ require_once __DIR__ . '/projects/project-permissions.php';
 require_once __DIR__ . '/projects/project-boards.php';
 require_once __DIR__ . '/projects/project-lists.php';
 require_once __DIR__ . '/projects/project-cards.php';
+require_once __DIR__ . '/projects/project-workspace.php';

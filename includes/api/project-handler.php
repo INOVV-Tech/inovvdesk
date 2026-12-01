@@ -31,6 +31,53 @@ function api_project_require_admin_post(): void
     require_csrf_token(true);
 }
 
+function api_project_board_permission(int $board_id, string $needed = 'manager'): void
+{
+    $board = project_board_get($board_id);
+    if (!$board || !project_can_view_board($board)) {
+        api_error('Project not found', 404);
+    }
+    $allowed = $needed === 'manager' ? project_can_manage_board($board)
+        : in_array(project_workspace_role($board), ['manager','contributor'], true);
+    if (!$allowed) {
+        api_error('Forbidden', 403);
+    }
+}
+
+function api_project_card_permission(int $card_id): array
+{
+    return api_project_require_writable_card(project_card_get($card_id));
+}
+
+function api_project_require_writable_card(?array $card): array
+{
+    if (!project_can_read_card($card)) {
+        api_error('Card not found', 404);
+    }
+    api_project_board_permission((int) $card['board_id'], 'contributor');
+    return $card;
+}
+
+/** Resolve children through their stored parent, never a board/card supplied by the request. */
+function api_project_child_permission(string $table, int $id): void
+{
+    if ($table === 'project_card_checklist_items') {
+        $row = db_fetch_one('SELECT k.card_id FROM project_card_checklist_items i JOIN project_card_checklists k ON k.id=i.checklist_id WHERE i.id=?', [$id]);
+    } else {
+        $row = db_fetch_one("SELECT card_id FROM $table WHERE id=?", [$id]);
+    }
+    api_project_card_permission((int) ($row['card_id'] ?? 0));
+}
+
+function api_project_member_permission(int $board_id): void
+{
+    $board = project_board_get($board_id);
+    if (empty($board['workspace_enabled']) && !project_board_admin_can_manage_members()) {
+        api_error('Forbidden', 403);
+    }
+    api_project_board_permission($board_id);
+}
+
 function api_project_input_string(array $input, string $key): string
 {
     return trim((string) ($input[$key] ?? ''));
@@ -63,6 +110,7 @@ function api_project_board_save()
     try {
         $id = project_board_normalize_id($input['id'] ?? 0);
         if ($id > 0) {
+            api_project_board_permission($id);
             if (!project_board_update($id, $name, $description, $color)) {
                 api_error('Project not found', 404);
             }
@@ -83,10 +131,11 @@ function api_project_board_save()
  */
 function api_project_board_member_add()
 {
-    api_project_require_admin_post();
+    api_project_require_staff_post();
 
     $input = get_json_input();
     $board_id = project_board_normalize_id($input['board_id'] ?? 0);
+    api_project_member_permission($board_id);
     $user_id = project_board_normalize_id($input['user_id'] ?? 0);
 
     try {
@@ -104,12 +153,17 @@ function api_project_board_member_add()
  */
 function api_project_board_member_remove()
 {
-    api_project_require_admin_post();
+    api_project_require_staff_post();
 
     $input = get_json_input();
     $board_id = project_board_normalize_id($input['board_id'] ?? 0);
+    api_project_member_permission($board_id);
     $user_id = project_board_normalize_id($input['user_id'] ?? 0);
 
+    $board = project_board_get($board_id);
+    if (!empty($board['workspace_enabled']) && (int) $board['manager_id'] === $user_id) {
+        api_error(t('Change the project lead first.'), 400);
+    }
     try {
         if (!project_board_member_remove($board_id, $user_id)) {
             api_error('Member not found', 404);
@@ -133,6 +187,7 @@ function api_project_board_archive()
     $id = project_board_normalize_id($input['id'] ?? 0);
     $archived = !empty($input['archived']);
 
+    api_project_board_permission($id);
     if (!project_board_set_archived($id, $archived)) {
         api_error('Project not found', 404);
     }
@@ -151,6 +206,7 @@ function api_project_board_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_board_permission($id);
     if (!project_board_delete($id)) {
         api_error('Project not found', 404);
     }
@@ -172,6 +228,7 @@ function api_project_list_save()
     try {
         $id = project_board_normalize_id($input['id'] ?? 0);
         if ($id > 0) {
+            api_project_board_permission((int) (project_list_get($id)['board_id'] ?? 0));
             if (!project_list_update($id, $name)) {
                 api_error('List not found', 404);
             }
@@ -179,6 +236,7 @@ function api_project_list_save()
         }
 
         $board_id = project_board_normalize_id($input['board_id'] ?? 0);
+        api_project_board_permission($board_id);
         $new_id = project_list_create($board_id, $name);
         api_success(['id' => $new_id, 'name' => $name]);
     } catch (InvalidArgumentException $e) {
@@ -197,6 +255,7 @@ function api_project_list_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_board_permission((int) (project_list_get($id)['board_id'] ?? 0));
     if (!project_list_delete($id)) {
         api_error('List not found', 404);
     }
@@ -216,6 +275,7 @@ function api_project_list_reorder()
     $board_id = project_board_normalize_id($input['board_id'] ?? 0);
     $order = is_array($input['order'] ?? null) ? $input['order'] : [];
 
+    api_project_board_permission($board_id);
     if (!project_lists_reorder($board_id, $order)) {
         api_error('Invalid data');
     }
@@ -243,6 +303,7 @@ function api_project_card_save()
     try {
         $id = project_board_normalize_id($input['id'] ?? 0);
         if ($id > 0) {
+            api_project_card_permission($id);
             if (!project_card_update($id, $title, $description, $assignee_id, $due_date, $priority)) {
                 api_error('Card not found', 404);
             }
@@ -252,6 +313,7 @@ function api_project_card_save()
         $board_id = project_board_normalize_id($input['board_id'] ?? 0);
         $list_id = project_board_normalize_id($input['list_id'] ?? 0);
         $user = current_user();
+        api_project_board_permission($board_id, 'contributor');
         $new_id = project_card_create(
             $board_id,
             $list_id,
@@ -282,6 +344,13 @@ function api_project_card_move()
     $to_list_id = project_board_normalize_id($input['to_list_id'] ?? 0);
     $order = is_array($input['order'] ?? null) ? $input['order'] : [];
 
+    $card = api_project_card_permission($card_id);
+    foreach ($order as $ordered_id) {
+        $other = api_project_card_permission((int) $ordered_id);
+        if ((int) $other['id'] !== $card_id && ((int) $other['board_id'] !== (int) $card['board_id'] || (int) $other['list_id'] !== $to_list_id)) {
+            api_error('Invalid move');
+        }
+    }
     if (!project_card_move($card_id, $to_list_id, $order)) {
         api_error('Invalid move');
     }
@@ -300,6 +369,7 @@ function api_project_card_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_card_permission($id);
     if (!project_card_delete($id)) {
         api_error('Card not found', 404);
     }
@@ -319,13 +389,7 @@ function api_project_card_archive()
     $id = project_board_normalize_id($input['id'] ?? 0);
     $archived = !empty($input['archived']);
 
-    $card = project_card_get($id);
-    if (!$card) {
-        api_error('Card not found', 404);
-    }
-    if (!project_can_manage_board(project_board_get((int) ($card['board_id'] ?? 0)))) {
-        api_error('Forbidden', 403);
-    }
+    api_project_card_permission($id);
 
     if (!project_card_set_archived($id, $archived)) {
         api_error('Card not found', 404);
@@ -345,7 +409,7 @@ function api_project_card_detail()
     }
 
     $input = get_json_input();
-    $id = project_board_normalize_id($input['id'] ?? 0);
+    $id = project_board_normalize_id($_GET['id'] ?? $input['id'] ?? 0);
 
     $model = project_card_detail_model($id);
     if ($model === null) {
@@ -372,6 +436,7 @@ function api_project_card_comment_save()
         $user = current_user();
 
         if ($id > 0) {
+            api_project_child_permission('project_card_comments', $id);
             $comment = project_card_comment_get($id);
             if (!$comment) {
                 api_error('Comment not found', 404);
@@ -386,6 +451,7 @@ function api_project_card_comment_save()
         }
 
         $card_id = project_board_normalize_id($input['card_id'] ?? 0);
+        api_project_card_permission($card_id);
         $new_id = project_card_comment_create($card_id, (int) ($user['id'] ?? 0), $body);
         api_success(['id' => $new_id]);
     } catch (InvalidArgumentException $e) {
@@ -404,6 +470,7 @@ function api_project_card_comment_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_child_permission('project_card_comments', $id);
     $comment = project_card_comment_get($id);
     if (!$comment) {
         api_error('Comment not found', 404);
@@ -433,6 +500,7 @@ function api_project_card_checklist_save()
     try {
         $id = project_board_normalize_id($input['id'] ?? 0);
         if ($id > 0) {
+            api_project_child_permission('project_card_checklists', $id);
             if (!project_card_checklist_update($id, $name)) {
                 api_error('Checklist not found', 404);
             }
@@ -440,6 +508,7 @@ function api_project_card_checklist_save()
         }
 
         $card_id = project_board_normalize_id($input['card_id'] ?? 0);
+        api_project_card_permission($card_id);
         $new_id = project_card_checklist_create($card_id, $name);
         api_success(['id' => $new_id, 'name' => $name]);
     } catch (InvalidArgumentException $e) {
@@ -458,6 +527,7 @@ function api_project_card_checklist_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_child_permission('project_card_checklists', $id);
     if (!project_card_checklist_delete($id)) {
         api_error('Checklist not found', 404);
     }
@@ -478,6 +548,7 @@ function api_project_card_checklist_item_save()
 
     try {
         $checklist_id = project_board_normalize_id($input['checklist_id'] ?? 0);
+        api_project_child_permission('project_card_checklists', $checklist_id);
         $new_id = project_card_checklist_item_create($checklist_id, $name);
         api_success(['id' => $new_id, 'name' => $name]);
     } catch (InvalidArgumentException $e) {
@@ -497,6 +568,7 @@ function api_project_card_checklist_item_toggle()
     $id = project_board_normalize_id($input['id'] ?? 0);
     $is_checked = !empty($input['is_checked']);
 
+    api_project_child_permission('project_card_checklist_items', $id);
     if (!project_card_checklist_item_toggle($id, $is_checked)) {
         api_error('Checklist item not found', 404);
     }
@@ -515,6 +587,7 @@ function api_project_card_checklist_item_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_child_permission('project_card_checklist_items', $id);
     if (!project_card_checklist_item_delete($id)) {
         api_error('Checklist item not found', 404);
     }
@@ -533,6 +606,7 @@ function api_project_card_attachment_delete()
     $input = get_json_input();
     $id = project_board_normalize_id($input['id'] ?? 0);
 
+    api_project_child_permission('project_card_attachments', $id);
     if (!project_card_attachment_delete($id)) {
         api_error('Attachment not found', 404);
     }

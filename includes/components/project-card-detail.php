@@ -13,7 +13,8 @@ function project_render_card_detail_modal(array $agents = []): void
     ?>
     <!-- Card detail modal (description, comments, checklists, attachments) -->
     <div id="project-card-detail-modal" class="modal-overlay hidden" aria-labelledby="project-card-detail-title"
-         role="dialog" aria-modal="true" data-project-card-detail-modal>
+         role="dialog" aria-modal="true" data-project-card-detail-modal
+         data-save-card-first="<?= e(t('Save the card before adding an image.')) ?>">
         <div class="modal-backdrop" data-project-action="card-detail-close"></div>
         <div class="modal-panel max-w-3xl">
             <div class="modal-panel-body">

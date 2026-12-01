@@ -107,7 +107,11 @@ if (!is_string($mime) || !in_array($mime, $allowed, true)) {
 
 header('Content-Type: ' . $mime);
 header('Content-Length: ' . filesize($real_path));
-header('Cache-Control: ' . ($is_protected_attachment ? 'private, max-age=3600' : 'public, max-age=31536000, immutable'));
+$cache = $is_protected_attachment ? 'private, max-age=3600' : 'public, max-age=31536000, immutable';
+if (!empty($attachment['project_card_id']) || !empty($attachment['project_document_id'])) {
+    $cache = 'private, no-store';
+}
+header('Cache-Control: ' . $cache);
 header('X-Content-Type-Options: nosniff');
 
 readfile($real_path);

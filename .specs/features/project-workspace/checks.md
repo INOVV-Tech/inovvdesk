@@ -14,29 +14,47 @@ Usar o executor `e2e` do projeto. Para regras de domínio, os testes exercitam P
 **C1** - Em uma cópia com um quadro antigo, duas colunas, dois cartões, um membro e um anexo, executar a migração duas vezes conserva seus IDs, relações, arquivo e URL do quadro. Conferir os mesmos vínculos antes e depois no MariaDB e abrir a URL salva (AC 15).
 Proof: `npm run e2e -- --grep "@pw001-identidade"`
 
+Concluída no lote S1.
+
 **C2** - Instalação nova, upgrade e atualização pelo inicializador PHP começam com o piloto desativado. Habilitar apenas A exige revisar empresa (inclusive Sem empresa), gestor, papéis, membros e selecionar a coluna final. B continua no fluxo anterior. A coluna legada chamada “Concluído” por si só gera zero marcações finais, entregas, tickets, horas e membros privados (AC 15).
 Proof: `npm run e2e -- --grep "@pw002-ativacao"`
+
+Concluída no lote S1.
 
 **C3** - Com a mesma sessão, quem tem papel de gestão em A e leitura em B consegue alterar o objetivo e o papel de outra pessoa em A. As mesmas escritas em B deixam os valores originais. O administrador global consegue as duas alterações nos dois projetos (AC 10).
 Proof: `npm run e2e -- --grep "@pw003-papeis"`
 
+Concluída no lote S1.
+
 **C4** - Nas operações de leitura, execução e gestão de um projeto habilitado, o conjunto autorizado por papel é respectivamente {ler}, {ler, executar} e {ler, executar, gerenciar}. Exercitar cada família de formulário e as escritas existentes em cartão, detalhes, anexo e coluna pela sessão de cada papel e conferir o efeito persistido (AC 10–12).
 Proof: `npm run e2e -- --grep "@pw004-matriz"`
+
+Concluída no lote S1.
 
 **C5** - Um agente com acesso por empresa, inclusive com linha de membro criada pela sincronização, lê a parte comum e a frente compartilhada. Para uma frente restrita, lê zero itens antes do convite, o item após o convite e zero após a revogação. A gestão local e o administrador conseguem ler a frente (AC 11–12, 15).
 Proof: `npm run e2e -- --grep "@pw005-empresa"`
 
+Concluída no lote S1.
+
 **C6** - Após revogar a frente na mesma sessão, o título, nome da frente, arquivo e contagem exclusivos dela desaparecem de Trabalho, Geral, Quadro, busca, feed e notificações pendentes. Uma tarefa comum de controle continua presente. Conferir lista, total e link anterior em cada superfície aplicável (AC 12).
 Proof: `npm run e2e -- --grep "@pw006-revogacao"`
+
+Concluída no lote S1.
 
 **C7** - O download pelo link salvo devolve os bytes do anexo ou documento restrito somente enquanto a pessoa tem acesso à origem. Depois de revogar, zero bytes do arquivo chegam ao leitor e o upload pelo cartão é recusado. Um documento comum continua disponível à equipe (AC 9, 12).
 Proof: `npm run e2e -- --grep "@pw007-arquivos"`
 
+Concluída no lote S1.
+
 **C8** - Para sessão de equipe com leitura, GET do projeto (Geral e Quadro) dá 200 e GET do detalhe autorizado dá 200. No projeto oculto ou para o cliente, a página redireciona com 302. No detalhe, cliente recebe 403 e cartões ocultos ou inexistentes dão 404 com o mesmo formato de erro (AC 10–13, Surface).
 Proof: `npm run e2e -- --grep "@pw008-rotas-leitura"`
 
+Concluída no lote S1.
+
 **C9** - Ao associar cartão, frente e entrega, o estado persistido admite zero ou uma frente e zero ou uma entrega do próprio projeto. Uma associação com entidade de B enviada para um cartão de A preserva a associação anterior. Dois cartões de A podem contribuir para a mesma entrega (Relations).
 Proof: `npm run e2e -- --grep "@pw009-escopo-entidades"`
+
+Concluída no lote S1.
 
 ### S2 · Entregas, impedimentos e tarefas pessoais
 
@@ -255,6 +273,10 @@ Base da feature: `c50661ed59526c1156bd881baa982d625a509c63`. O limite padrão da
 Cada par consecutivo também ultrapassa o limite, já descontados os caminhos repetidos (S1+S2 = 191.630, S2+S3 = 247.023, S3+S4 = 220.655, S4+S5 = 154.559 tokens). O corte proposto é após C9, C20, C27 e C42, com cinco lotes sequenciais. Cada passagem exige as provas do lote aprovadas e o diff dos commits disponíveis para o próximo executor.
 
 **Mecanismo escolhido pela INOVV em 01/12/2026.** Cinco lotes sequenciais. Cada executor entrega seu lote com as provas aprovadas antes de o próximo começar. A verificação independente considera os cinco lotes juntos.
+
+- S1 concluiu C1–C9. Os nove seletores passaram no ambiente descartável. C1 também restaurou o esquema anterior completo antes de executar a atualização duas vezes.
+- A INOVV manteve o mecanismo e os critérios aprovados durante o lote.
+- O próximo lote começa em C10. Os formulários de frente, entrega, documentação, impedimento e associação de cartão já exercitam a matriz de acesso.
 
 <details>
 <summary>Base de medição por grupo</summary>

@@ -29,6 +29,9 @@ function api_upload() {
     $card_id = isset($_POST['card_id']) ? (int)$_POST['card_id'] : 0;
     $allowed_types = null;
 
+    if ($card_id > 0 && $ticket_id > 0) {
+        api_error('Choose a single attachment destination', 400);
+    }
     if ($ticket_id > 0) {
         $ticket = get_ticket($ticket_id);
 
@@ -51,9 +54,7 @@ function api_upload() {
         if (!function_exists('project_can_manage') || !project_can_manage()) {
             api_error('Forbidden', 403);
         }
-        if (!function_exists('project_card_get') || !project_card_get($card_id)) {
-            api_error('Card not found', 404);
-        }
+        api_project_require_writable_card(project_card_get($card_id));
     } else {
         $purpose = trim((string) ($_POST['purpose'] ?? ''));
         if ($purpose !== 'editor-image') {

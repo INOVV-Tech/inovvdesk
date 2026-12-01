@@ -313,7 +313,17 @@ function ensure_project_governance_tables(): bool
 {
     return ensure_project_cards_archived_column()
         && ensure_project_board_members_table()
-        && ensure_project_boards_organization_column();
+        && ensure_project_boards_organization_column()
+        && ensure_project_workspace_schema();
+}
+
+function ensure_project_workspace_schema(): bool
+{
+    if (!column_exists('project_boards', 'workspace_enabled') || !table_exists('project_blockers')) {
+        require_once __DIR__ . '/workspace-migration.php';
+        project_workspace_migrate(get_db());
+    }
+    return true;
 }
 
 function ensure_project_tables(): bool

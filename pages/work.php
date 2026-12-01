@@ -272,7 +272,7 @@ require_once BASE_PATH . '/includes/header.php';
                 <?php
                 $work_card_due = (string) ($work_card['due_date'] ?? '');
                 ?>
-                <a href="<?php echo e(url('project', ['board_id' => (int) ($work_card['board_id'] ?? 0)])); ?>"
+                <a href="<?php echo e(url('project', ['board_id' => (int) $work_card['board_id'], 'tab'=>'board', 'card_id'=>(int) $work_card['id']])); ?>"
                    class="work-my-cards-item">
                     <span class="work-my-cards-main">
                         <strong><?php echo e($work_card['title']); ?></strong>

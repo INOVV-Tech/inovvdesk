@@ -245,6 +245,16 @@ function project_board_delete(int $board_id): bool
         return false;
     }
 
-    db_delete('project_boards', 'id = ?', [$board_id]);
-    return true;
+    $db = get_db();
+    $db->beginTransaction();
+    try {
+        // Remove child cards first. Their composite keys protect the workstream and delivery.
+        db_delete('project_cards', 'board_id = ?', [$board_id]);
+        db_delete('project_boards', 'id = ?', [$board_id]);
+        $db->commit();
+        return true;
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
 }

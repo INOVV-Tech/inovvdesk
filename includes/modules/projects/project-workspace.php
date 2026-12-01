@@ -1,0 +1,293 @@
+<?php
+/** Board roles apply to enabled projects. Front privacy follows the data even when the pilot is paused. */
+function project_workspace_role(array $board, ?array $user = null): ?string
+{
+    $user = $user ?? current_user();
+    if (!project_can_view_board($board, $user)) {
+        return null;
+    }
+    if ($user['role'] === 'admin') {
+        return 'manager';
+    }
+    if (empty($board['workspace_enabled'])) {
+        return 'manager';
+    }
+    $member = db_fetch_one('SELECT project_role FROM project_board_members WHERE board_id=? AND user_id=?', [$board['id'], $user['id']]);
+    return $member['project_role'] ?? 'viewer';
+}
+
+function project_board_scope_sql(string $board, array $user): string
+{
+    if (!project_is_staff_user($user)) {
+        return '0=1';
+    }
+    if ($user['role'] === 'admin') {
+        return '1=1';
+    }
+    $id = (int) $user['id'];
+    $scope = "EXISTS (SELECT 1 FROM project_board_members bm WHERE bm.board_id=$board.id AND bm.user_id=$id)";
+    if (can_view_all_company_projects($user)) {
+        $organizations = array_map('intval', get_user_organization_ids($id));
+        if ($organizations) {
+            $scope .= " OR $board.organization_id IN (" . implode(',', $organizations) . ')';
+        }
+    }
+    return '(' . $scope . ')';
+}
+
+/** Caller also checks board visibility. Column expressions are internal query aliases. */
+function project_front_scope_sql(string $board, string $front, array $user): string
+{
+    if (!project_is_staff_user($user)) {
+        return '0=1';
+    }
+    if ($user['role'] === 'admin' || !column_exists('project_cards', 'front_id')) {
+        return '1=1';
+    }
+    $id = (int) $user['id'];
+    return "($front IS NULL OR EXISTS (SELECT 1 FROM project_fronts pf WHERE pf.id=$front AND pf.board_id=$board
+        AND (pf.visibility='shared' OR EXISTS (SELECT 1 FROM project_front_members fm WHERE fm.front_id=pf.id AND fm.user_id=$id)
+        OR EXISTS (SELECT 1 FROM project_board_members pm WHERE pm.board_id=pf.board_id AND pm.user_id=$id AND pm.project_role='manager'))))";
+}
+
+function project_can_read_front(array $board, ?int $front_id, ?array $user = null): bool
+{
+    $user = $user ?? current_user();
+    if (!project_can_view_board($board, $user)) {
+        return false;
+    }
+    if (!$front_id) {
+        return true;
+    }
+    $scope = project_front_scope_sql('f.board_id', 'f.id', $user);
+    return (bool) db_fetch_one("SELECT 1 FROM project_fronts f WHERE f.board_id=? AND f.id=? AND $scope", [$board['id'], $front_id]);
+}
+
+function project_can_read_card(?array $card, ?array $user = null): bool
+{
+    if (!$card) {
+        return false;
+    }
+    $board = project_board_get($card['board_id']);
+    return $board && project_can_read_front($board, (int) ($card['front_id'] ?? 0), $user);
+}
+
+function project_workspace_fronts(int $board_id, array $user): array
+{
+    $scope = project_front_scope_sql('f.board_id', 'f.id', $user);
+    return db_fetch_all("SELECT f.* FROM project_fronts f WHERE f.board_id=? AND $scope ORDER BY f.name,f.id", [$board_id]);
+}
+
+function project_workspace_documents(int $board_id, array $user): array
+{
+    $scope = project_front_scope_sql('d.board_id', 'd.front_id', $user);
+    return db_fetch_all("SELECT d.*,f.name AS front_name FROM project_documents d LEFT JOIN project_fronts f ON f.id=d.front_id
+        WHERE d.board_id=? AND $scope ORDER BY d.title,d.id", [$board_id]);
+}
+
+function project_workspace_deliveries(int $board_id): array
+{
+    return db_fetch_all("SELECT d.*, CONCAT_WS(' ',u.first_name,u.last_name) AS owner_name FROM project_deliveries d
+        JOIN users u ON u.id=d.owner_id WHERE d.board_id=? ORDER BY d.due_date,d.id", [$board_id]);
+}
+
+function project_workspace_blockers(int $board_id, array $user): array
+{
+    $scope = project_front_scope_sql('c.board_id', 'c.front_id', $user);
+    return db_fetch_all("SELECT k.*,c.title,c.delivery_id FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
+        WHERE c.board_id=? AND k.resolved_at IS NULL AND $scope ORDER BY k.started_at,k.id", [$board_id]);
+}
+
+function project_workspace_people(): array
+{
+    return db_fetch_all("SELECT id, CONCAT_WS(' ',first_name,last_name) AS name FROM users
+        WHERE is_active=1 AND role IN ('agent','admin') ORDER BY first_name,last_name,id");
+}
+
+function project_workspace_staff(int $user_id): array
+{
+    $user = get_user($user_id);
+    if (!$user || empty($user['is_active']) || !project_is_staff_user($user)) {
+        throw new InvalidArgumentException(t('Select a team member.'));
+    }
+    return $user;
+}
+
+function project_workspace_set_role(int $board_id, int $user_id, string $role): void
+{
+    project_workspace_staff($user_id);
+    if (!in_array($role, ['viewer','contributor','manager'], true)) {
+        throw new InvalidArgumentException(t('Invalid project role.'));
+    }
+    db_query('INSERT INTO project_board_members (board_id,user_id,project_role) VALUES (?,?,?)
+        ON DUPLICATE KEY UPDATE project_role=VALUES(project_role)', [$board_id, $user_id, $role]);
+}
+
+function project_workspace_set_final(int $board_id, int $list_id): void
+{
+    if (!project_list_belongs_to_board($list_id, $board_id)) {
+        throw new InvalidArgumentException(t('Select the final column for this project.'));
+    }
+    db_query('UPDATE project_lists SET is_done=(id=?) WHERE board_id=?', [$list_id, $board_id]);
+}
+
+function project_workspace_text(array $input, string $field): string
+{
+    $value = trim((string) ($input[$field] ?? ''));
+    if ($value === '') {
+        throw new InvalidArgumentException(t('Complete the required fields.'));
+    }
+    return $value;
+}
+
+/** All related changes commit together, including activation and reassignment of the lead. */
+function project_workspace_save(array $board, array $user, array $input, array $files): void
+{
+    $id = (int) $board['id'];
+    $action = $input['project_action'] ?? '';
+    $role = project_workspace_role($board, $user);
+    $card_action = in_array($action, ['card-scope','block','resolve'], true);
+    if ($action === 'activate' || $action === 'pause') {
+        if ($user['role'] !== 'admin') {
+            throw new DomainException(t('Access denied.'), 403);
+        }
+    } elseif (empty($board['workspace_enabled']) || !$role || ($card_action ? $role === 'viewer' : $role !== 'manager')) {
+        throw new DomainException(t('Access denied.'), 403);
+    }
+    $pdo = get_db();
+    $uploaded = null;
+    $pdo->beginTransaction();
+    try {
+        $locked = db_fetch_one('SELECT * FROM project_boards WHERE id=? FOR UPDATE', [$id]);
+        if (!$locked || $locked['workspace_enabled'] !== $board['workspace_enabled']
+            || project_workspace_role($locked, $user) !== $role) {
+            throw new DomainException(t('Project access changed.'), 409);
+        }
+        $front = (int) ($input['front_id'] ?? 0) ?: null;
+        if ($front && !db_fetch_one('SELECT 1 FROM project_fronts WHERE id=? AND board_id=?', [$front, $id])) {
+            throw new InvalidArgumentException(t('The workstream belongs to another project.'));
+        }
+        if ($front && !project_can_read_front($board, $front, $user)) {
+            throw new DomainException(t('Workstream unavailable.'), 404);
+        }
+        if ($card_action) {
+            $card = db_fetch_one('SELECT * FROM project_cards WHERE id=? AND board_id=? FOR UPDATE', [(int) ($input['card_id'] ?? 0), $id]);
+            if (!project_can_read_card($card ?: null, $user)) {
+                throw new DomainException(t('Card unavailable.'), 404);
+            }
+        }
+        switch ($action) {
+            case 'activate':
+                if (!array_key_exists('organization_id', $input) || ($input['members_reviewed'] ?? '') !== '1') {
+                    throw new InvalidArgumentException(t('Review the company, members and roles.'));
+                }
+                $organization = (int) $input['organization_id'];
+                if ((string) $organization !== (string) $input['organization_id'] || $organization < 0
+                    || ($organization && !db_fetch_one('SELECT 1 FROM organizations WHERE id=? AND is_active=1', [$organization]))) {
+                    throw new InvalidArgumentException(t('Invalid company.'));
+                }
+                project_workspace_set_final($id, (int) ($input['final_list_id'] ?? 0));
+                foreach ($input['roles'] ?? [] as $member => $local_role) {
+                    if ($local_role !== '') {
+                        project_workspace_set_role($id, (int) $member, $local_role);
+                    }
+                }
+                $manager = (int) ($input['manager_id'] ?? 0);
+                project_workspace_set_role($id, $manager, 'manager');
+                db_update('project_boards', ['organization_id'=>$organization ?: null, 'manager_id'=>$manager,'workspace_enabled'=>1], 'id=?', [$id]);
+                break;
+            case 'pause':
+                db_update('project_boards', ['workspace_enabled'=>0], 'id=?', [$id]);
+                break;
+            case 'settings':
+                $values = ['objective'=>trim((string) ($input['objective'] ?? ''))];
+                if (isset($input['manager_id'])) {
+                    $values['manager_id'] = (int) $input['manager_id'];
+                    project_workspace_set_role($id, $values['manager_id'], 'manager');
+                }
+                db_update('project_boards', $values, 'id=?', [$id]);
+                break;
+            case 'role':
+                $target = (int) ($input['user_id'] ?? 0);
+                if ($target === (int) $board['manager_id'] && ($input['role'] ?? '') !== 'manager') {
+                    throw new InvalidArgumentException(t('Change the project lead first.'));
+                }
+                project_workspace_set_role($id, $target, (string) ($input['role'] ?? ''));
+                break;
+            case 'final-list':
+                project_workspace_set_final($id, (int) ($input['final_list_id'] ?? 0));
+                break;
+            case 'front':
+                $visibility = $input['visibility'] ?? '';
+                if (!in_array($visibility, ['shared','restricted'], true)) {
+                    throw new InvalidArgumentException(t('Select a visibility setting.'));
+                }
+                db_insert('project_fronts', ['board_id'=>$id,'name'=>project_workspace_text($input,'name'),'visibility'=>$visibility]);
+                break;
+            case 'front-member':
+                $target = project_workspace_staff((int) ($input['user_id'] ?? 0));
+                if (!$front || !project_can_view_board($board, $target)) {
+                    throw new InvalidArgumentException(t('Select a workstream and a project member.'));
+                }
+                if (($input['grant'] ?? '') === '1') {
+                    db_query('INSERT IGNORE INTO project_front_members (front_id,user_id) VALUES (?,?)', [$front,$target['id']]);
+                } else {
+                    db_delete('project_front_members','front_id=? AND user_id=?',[$front,$target['id']]);
+                }
+                break;
+            case 'delivery':
+                $owner = project_workspace_staff((int) ($input['owner_id'] ?? 0));
+                $date = project_workspace_text($input,'due_date');
+                $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+                if (!$parsed || $parsed->format('Y-m-d') !== $date || !project_can_view_board($board, $owner)) {
+                    throw new InvalidArgumentException(t('Select a valid due date and owner.'));
+                }
+                db_insert('project_deliveries', ['board_id'=>$id,'name'=>project_workspace_text($input,'name'),'due_date'=>$date,'owner_id'=>$owner['id']]);
+                break;
+            case 'delivery-status':
+                if (!in_array($input['status'] ?? '', ['open','delivered'], true)) {
+                    throw new InvalidArgumentException(t('Invalid delivery status.'));
+                }
+                db_update('project_deliveries',['status'=>$input['status']],'id=? AND board_id=?',[(int) ($input['delivery_id'] ?? 0),$id]);
+                break;
+            case 'document':
+                $title = project_workspace_text($input,'title');
+                $url = trim((string) ($input['url'] ?? ''));
+                $has_file = isset($files['file']) && $files['file']['error'] !== UPLOAD_ERR_NO_FILE;
+                if (($url !== '') === $has_file || ($url !== '' && (!filter_var($url,FILTER_VALIDATE_URL)
+                    || !in_array(strtolower(parse_url($url, PHP_URL_SCHEME)), ['https','http'], true)))) {
+                    throw new InvalidArgumentException(t('Provide a file or a valid HTTP link.'));
+                }
+                $uploaded = $has_file ? upload_file($files['file']) : null;
+                db_insert('project_documents', ['board_id'=>$id,'front_id'=>$front,'title'=>$title,'url'=>$url ?: null,
+                    'filename'=>$uploaded['filename'] ?? null,'original_name'=>$uploaded['original_name'] ?? null]);
+                break;
+            case 'card-scope':
+                $delivery = (int) ($input['delivery_id'] ?? 0) ?: null;
+                if ($delivery && !db_fetch_one('SELECT 1 FROM project_deliveries WHERE id=? AND board_id=?', [$delivery,$id])) {
+                    throw new InvalidArgumentException(t('The delivery belongs to another project.'));
+                }
+                db_update('project_cards',['front_id'=>$front,'delivery_id'=>$delivery],'id=? AND board_id=?',[$card['id'],$id]);
+                break;
+            case 'block':
+                if (db_fetch_one('SELECT id FROM project_blockers WHERE card_id=? AND resolved_at IS NULL', [$card['id']])) {
+                    throw new DomainException(t('This card already has an active blocker.'),409);
+                }
+                db_insert('project_blockers', ['card_id'=>$card['id'],'started_by'=>$user['id'],
+                    'reason'=>project_workspace_text($input,'reason'),'next_actor'=>project_workspace_text($input,'next_actor')]);
+                break;
+            case 'resolve':
+                db_query('UPDATE project_blockers SET resolved_by=?,resolved_at=NOW() WHERE card_id=? AND resolved_at IS NULL', [$user['id'],$card['id']]);
+                break;
+            default:
+                throw new InvalidArgumentException(t('Invalid project action.'));
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        if ($uploaded) {
+            delete_attachment_file($uploaded['filename']);
+        }
+        throw $e;
+    }
+}

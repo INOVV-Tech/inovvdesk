@@ -311,6 +311,12 @@ function find_attachment_by_relative_path($relative_path)
         if ($project_row) {
             return $project_row;
         }
+        if (table_exists('project_documents')) {
+            $document = db_fetch_one('SELECT d.*, d.id AS project_document_id FROM project_documents d WHERE d.filename=?', [$filename]);
+            if ($document) {
+                return $document;
+            }
+        }
 
         return db_fetch_one(
             "SELECT a.*, c.is_internal AS comment_is_internal
@@ -348,10 +354,14 @@ function attachment_user_can_access($attachment, $user = null)
         if ($user === null) {
             $user = current_user();
         }
-        if (!$user) {
+        if (!in_array($user['role'] ?? '', ['agent', 'admin'], true)) {
             return false;
         }
-        return in_array((string) ($user['role'] ?? ''), ['agent', 'admin'], true);
+        return project_can_read_card(project_card_get((int) $attachment['project_card_id']), $user);
+    }
+    if (!empty($attachment['project_document_id'])) {
+        $board = project_board_get((int) $attachment['board_id']);
+        return $board && project_can_read_front($board, (int) $attachment['front_id'], $user);
     }
 
     if (empty($attachment['ticket_id'])) {
