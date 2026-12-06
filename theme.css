@@ -8918,10 +8918,11 @@ body.ticket-timeline-open {
 }
 .project-children-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .45fr);
   align-items: start;
   gap: .75rem;
 }
+.project-children-list li > span { justify-self: end; }
 .project-children-list small, .project-children-list time {
   display: block;
   color: var(--text-secondary);
@@ -8950,6 +8951,7 @@ body.ticket-timeline-open {
 }
 @media (max-width: 640px) {
   .project-children-list li { grid-template-columns: 1fr; gap: .35rem; }
+  .project-children-list li > span { justify-self: start; }
 }
 .project-overview h2, .project-upcoming h3 {
   font-size: 1rem;
