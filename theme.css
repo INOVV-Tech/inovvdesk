@@ -8931,6 +8931,82 @@ body.ticket-timeline-open {
   color: var(--primary);
   font-weight: 600;
 }
+.project-settings {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.project-settings summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  gap: .65rem;
+}
+.project-settings summary::-webkit-details-marker { display: none; }
+.project-settings summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+.project-settings > summary {
+  padding: 1rem 1.25rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.project-settings-section {
+  border-top: 1px solid var(--border-light);
+  scroll-margin-top: 5rem;
+}
+.project-settings-section > summary {
+  padding: .85rem 1.25rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.project-settings-section > summary:hover,
+.project-settings-section[open] > summary {
+  background: var(--surface-secondary);
+}
+.project-settings-section[open] > summary > svg:first-child { color: var(--primary); }
+.project-settings-chevron {
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--text-secondary);
+}
+.project-settings details[open] > summary .project-settings-chevron,
+.project-settings[open] > summary .project-settings-chevron { transform: rotate(180deg); }
+.project-settings-section form, .project-settings-section fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem 1rem;
+  align-items: start;
+}
+.project-settings-section form {
+  max-width: 46rem;
+  margin: 0;
+  padding: 1rem 1.25rem 1.25rem;
+}
+.project-settings-section form + form { border-top: 1px solid var(--border-light); }
+.project-settings-section form > * { margin: 0; min-width: 0; }
+.project-settings-section label {
+  display: grid;
+  gap: .35rem;
+  font-size: .875rem;
+  font-weight: 550;
+}
+.project-settings-section :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.project-settings-section :is(h3, button, .project-settings-wide) { grid-column: 1 / -1; }
+.project-settings-section h3 { font-weight: 650; }
+.project-settings-section legend { padding-bottom: .5rem; font-weight: 600; }
+.project-settings-section button { justify-self: start; }
+.project-settings-error { color: var(--danger); padding: .75rem 1.25rem 0; }
+@media (max-width: 640px) {
+  .project-settings-section form, .project-settings-section fieldset { grid-template-columns: 1fr; }
+}
 .project-child-create summary { cursor: pointer; }
 .project-child-create form {
   display: grid;
