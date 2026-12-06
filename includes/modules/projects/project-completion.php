@@ -130,6 +130,9 @@ function project_delete_object(string $kind, int $id): bool
             OR EXISTS (SELECT 1 FROM project_card_history h WHERE h.card_id=c.id AND h.kind='time_deleted')) LIMIT 1",[$id])) {
             throw new DomainException(t('Recorded work protects this history.'),409);
         }
+        if ($kind === 'board' && db_fetch_one('SELECT id FROM project_boards WHERE parent_board_id=? LIMIT 1', [$id])) {
+            throw new DomainException(t('Remove subprojects before deleting this project.'), 409);
+        }
         if ($kind === 'board') db_delete('project_cards','board_id=?',[$id]);
         $deleted = $board && db_delete($table,'id=?',[$id]);
         $pdo->commit();

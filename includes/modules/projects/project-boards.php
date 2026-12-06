@@ -48,48 +48,17 @@ function project_boards_list(bool $include_archived = false, ?array $user = null
     }
 
     $sql = "SELECT * FROM project_boards WHERE 1=1";
-    $params = [];
     if (!$include_archived) {
         $sql .= " AND is_archived = 0";
     }
-
-    // Per-board membership (Phase 2 item 4): agents only see boards they
-    // belong to; admins see everything. Without a user context (CLI, no
-    // session) no membership filter is applied.
-    // Company-linked boards (Phase 3): agents with can_view_all_company_projects
-    // also see every board tied to one of their companies.
-    if ($user === null && function_exists('current_user')) {
-        $user = current_user() ?: null;
-    }
-    if ($user && in_array((string) ($user['role'] ?? ''), ['agent'], true)) {
-        $user_id = (int) ($user['id'] ?? 0);
-        if ($user_id > 0 && project_board_members_table_exists()) {
-            $sql .= " AND (id IN (SELECT board_id FROM project_board_members WHERE user_id = ?)";
-            $params[] = $user_id;
-
-            if (function_exists('project_board_organization_column_exists')
-                && project_board_organization_column_exists()
-                && function_exists('can_view_all_company_projects')
-                && can_view_all_company_projects($user)) {
-                $organization_ids = function_exists('get_user_organization_ids') ? get_user_organization_ids($user_id) : [];
-                if (!empty($organization_ids)) {
-                    $placeholders = implode(',', array_fill(0, count($organization_ids), '?'));
-                    $sql .= " OR (organization_id IS NOT NULL AND organization_id IN ({$placeholders}))";
-                    foreach ($organization_ids as $organization_id) {
-                        $params[] = (int) $organization_id;
-                    }
-                }
-            }
-
-            $sql .= ")";
-        } elseif ($user_id <= 0) {
-            $sql .= " AND 1 = 0";
-        }
+    $user ??= function_exists('current_user') ? current_user() : null;
+    if ($user) {
+        $sql .= ' AND ' . project_board_scope_sql('project_boards', $user);
     }
 
     $sql .= " ORDER BY created_at DESC, id DESC";
 
-    return db_fetch_all($sql, $params);
+    return db_fetch_all($sql);
 }
 
 function project_board_get($board_id): ?array

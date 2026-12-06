@@ -46,6 +46,12 @@ function project_can_view_board(?array $board, ?array $user = null): bool
         return false;
     }
 
+    if (!empty($board['parent_board_id'])) {
+        return project_board_is_member($board_id, (int) $user['id'])
+            || (bool) db_fetch_one("SELECT 1 FROM project_board_members WHERE board_id=? AND user_id=? AND project_role='manager'",
+                [$board['parent_board_id'], $user['id']]);
+    }
+
     if (function_exists('project_board_organization_column_exists')
         && project_board_organization_column_exists()
         && function_exists('can_view_all_company_projects')
@@ -242,6 +248,7 @@ function project_board_sync_company_memberships(int $user_id, array $organizatio
     }
 
     $placeholders = implode(',', array_fill(0, count($organization_ids), '?'));
+    $root_filter = column_exists('project_boards', 'parent_board_id') ? ' AND parent_board_id IS NULL' : '';
     $params = [$user_id];
     foreach ($organization_ids as $organization_id) {
         $params[] = (int) $organization_id;
@@ -250,7 +257,7 @@ function project_board_sync_company_memberships(int $user_id, array $organizatio
     db_query(
         "INSERT IGNORE INTO project_board_members (board_id, user_id)
          SELECT id, ? FROM project_boards
-         WHERE organization_id IN ({$placeholders}) AND is_archived = 0",
+         WHERE organization_id IN ({$placeholders}) AND is_archived = 0 $root_filter",
         $params
     );
     return true;

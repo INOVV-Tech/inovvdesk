@@ -74,9 +74,11 @@ $assert(function_exists('project_board_create'), 'Boards module must expose proj
 $assert(str_contains($src[$boards_module], 'int $organization_id = 0'), 'Board creation must accept an organization id.');
 $assert(str_contains($src[$boards_module], "\$values['organization_id']"), 'Board creation must persist the organization id.');
 $assert(str_contains($src[$boards_module], 'project_board_organization_column_exists()'), 'Board creation must guard the organization column.');
-$assert(str_contains($src[$boards_module], 'can_view_all_company_projects('), 'Board listing must consult the company-wide permission.');
-$assert(str_contains($src[$boards_module], 'organization_id IN ('), 'Board listing must widen to company boards.');
-$assert(str_contains($src[$boards_module], 'get_user_organization_ids('), 'Board listing must scope company boards to the user organizations.');
+$scope_source = file_get_contents($root . '/includes/modules/projects/project-workspace.php');
+$assert(str_contains($src[$boards_module], 'project_board_scope_sql('), 'Board listing must use the shared visibility scope.');
+$assert(str_contains($scope_source, 'can_view_all_company_projects('), 'Board listing must consult the company-wide permission.');
+$assert(str_contains($scope_source, 'organization_id IN ('), 'Board listing must widen to company boards.');
+$assert(str_contains($scope_source, 'get_user_organization_ids('), 'Board listing must scope company boards to the user organizations.');
 
 // --- Permissions module: per-board gate widens for the permission ---
 $assert(function_exists('project_can_view_board'), 'Permissions must expose project_can_view_board().');

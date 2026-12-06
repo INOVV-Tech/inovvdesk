@@ -693,6 +693,8 @@ CREATE TABLE IF NOT EXISTS app_sessions (
 
 -- Project boards (Trello-style project management)
 CREATE TABLE IF NOT EXISTS project_boards (
+    parent_board_id INT NULL,
+    CONSTRAINT fk_project_parent FOREIGN KEY (parent_board_id) REFERENCES project_boards(id) ON DELETE RESTRICT,
     workspace_enabled TINYINT(1) NOT NULL DEFAULT 0,
     objective TEXT NULL,
     manager_id INT NULL,

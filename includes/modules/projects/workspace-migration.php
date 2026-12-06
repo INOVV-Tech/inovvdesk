@@ -22,6 +22,14 @@ function project_workspace_migrate(PDO $pdo): void
     $known = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('project_boards','project_board_members','project_lists','project_cards','tickets','ticket_time_entries')")
         ->fetchAll(PDO::FETCH_GROUP | PDO::FETCH_COLUMN);
+    if (!in_array('parent_board_id', $known['project_boards'] ?? [], true)) {
+        try {
+            $pdo->exec('ALTER TABLE project_boards ADD COLUMN parent_board_id INT NULL,
+                ADD CONSTRAINT fk_project_parent FOREIGN KEY (parent_board_id) REFERENCES project_boards(id) ON DELETE RESTRICT');
+        } catch (PDOException $error) {
+            if ((int) ($error->errorInfo[1] ?? 0) !== 1060) throw $error;
+        }
+    }
     foreach ($columns as $table => $fields) {
         foreach ($fields as $field => $definition) {
             if (!in_array($field, $known[$table] ?? [], true)) {
