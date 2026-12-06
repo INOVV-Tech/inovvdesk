@@ -38,10 +38,11 @@ test('@pw001-identidade migração conserva quadro, relações e arquivo', async
     DROP TABLE project_fronts,project_deliveries;
     ALTER TABLE project_board_members DROP COLUMN project_role;
     ALTER TABLE project_lists DROP COLUMN is_done;
-    ALTER TABLE project_boards DROP COLUMN workspace_enabled, DROP COLUMN manager_id, DROP COLUMN objective`);
+    ALTER TABLE project_boards DROP FOREIGN KEY fk_project_parent, DROP COLUMN parent_board_id, DROP COLUMN workspace_enabled, DROP COLUMN manager_id, DROP COLUMN objective`);
   for (let i=0; i<2; i++) {
     await admin.r.get('/upgrade.php');
     expect(state('project_boards','workspace_enabled',f.a.id)).toBe('0');
+    expect(state('project_boards','parent_board_id',f.a.id)).toBe('NULL');
     expect(snapshot()).toBe(before);
   }
   expect((await admin.r.get(oldUrl, { maxRedirects: 0 })).status()).toBe(200);
