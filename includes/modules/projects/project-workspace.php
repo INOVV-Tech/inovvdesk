@@ -26,12 +26,12 @@ function project_board_scope_sql(string $board, array $user): string
     }
     $id = (int) $user['id'];
     $scope = "EXISTS (SELECT 1 FROM project_board_members bm WHERE bm.board_id=$board.id AND bm.user_id=$id)";
-    $children_supported = column_exists('project_boards', 'parent_board_id');
+    $children_supported = project_parent_column_exists();
     if ($children_supported) {
         $scope .= " OR EXISTS (SELECT 1 FROM project_board_members root_member
             WHERE root_member.board_id=$board.parent_board_id AND root_member.user_id=$id AND root_member.project_role='manager')";
     }
-    if (can_view_all_company_projects($user)) {
+    if (can_view_all_company_projects($user) && project_board_organization_column_exists()) {
         $organizations = array_map('intval', get_user_organization_ids($id));
         if ($organizations) {
             $root = $children_supported ? "$board.parent_board_id IS NULL AND " : '';

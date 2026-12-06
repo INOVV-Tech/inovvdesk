@@ -248,7 +248,7 @@ function project_board_sync_company_memberships(int $user_id, array $organizatio
     }
 
     $placeholders = implode(',', array_fill(0, count($organization_ids), '?'));
-    $root_filter = column_exists('project_boards', 'parent_board_id') ? ' AND parent_board_id IS NULL' : '';
+    $root_filter = project_parent_column_exists() ? ' AND parent_board_id IS NULL' : '';
     $params = [$user_id];
     foreach ($organization_ids as $organization_id) {
         $params[] = (int) $organization_id;

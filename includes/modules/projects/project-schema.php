@@ -317,9 +317,16 @@ function ensure_project_governance_tables(): bool
         && ensure_project_workspace_schema();
 }
 
+/** Cache only confirmed support. A metadata error must not widen company access. */
+function project_parent_column_exists(): bool
+{
+    static $found = false;
+    return $found || ($found = (bool) db_fetch_one("SHOW COLUMNS FROM project_boards LIKE 'parent_board_id'"));
+}
+
 function ensure_project_workspace_schema(): bool
 {
-    if (!column_exists('project_boards', 'parent_board_id') || !column_exists('project_boards', 'workspace_enabled') || !table_exists('project_blockers')
+    if (!project_parent_column_exists() || !column_exists('project_boards', 'workspace_enabled') || !table_exists('project_blockers')
         || !column_exists('tickets', 'audience') || !column_exists('ticket_time_entries', 'audience')
         || !table_exists('project_card_ticket_links') || !table_exists('project_card_operations') || !table_exists('project_card_history')) {
         require_once __DIR__ . '/workspace-migration.php';
