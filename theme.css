@@ -1651,7 +1651,8 @@ button.card:hover,
   background: var(--surface-primary);
   color: var(--text-primary);
 }
-.fd-segmented__item.is-active {
+.fd-segmented__item.is-active,
+.fd-segmented__item[aria-current="page"] {
   background: var(--primary);
   color: var(--text-inverse);
   box-shadow: var(--shadow-sm);
@@ -8529,7 +8530,7 @@ body.ticket-timeline-open {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 1rem;
 }
 
@@ -8545,8 +8546,7 @@ body.ticket-timeline-open {
 }
 
 .projects-grid-card:hover {
-  transform: translateY(-2px);
-   padding: 2rem 1rem;
+  border-color: var(--primary);
 }
 
 .project-board-swatch {
@@ -8879,18 +8879,100 @@ body.ticket-timeline-open {
   opacity: 0.65;
 }
 
+.project-board-card:has(.project-board-card-actions) .project-board-card-body {
+  padding-inline-end: 2rem;
+}
 .project-board-card-actions {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  display: flex;
-  gap: 0.15rem;
-  opacity: 0;
-  transition: opacity 0.15s ease;
+  inset-block-start: .5rem;
+  inset-inline-end: .5rem;
 }
-
-.project-board-card:hover .project-board-card-actions {
-  opacity: 1;
+.project-board-card-actions summary {
+  list-style: none;
+  padding: .35rem .5rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.project-action-list {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 3;
+  padding: .25rem;
+  background: var(--surface-primary);
+  border: 1px solid var(--border-light);
+  border-radius: var(--fd-radius-control);
+  box-shadow: var(--shadow-sm);
+}
+.project-action-list .project-icon-action {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  gap: .5rem;
+  padding: .5rem;
+  white-space: nowrap;
+}
+.project-overview {
+  display: grid;
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.project-overview h2, .project-upcoming h3 {
+  font-size: 1rem;
+  font-weight: 650;
+  margin-bottom: .5rem;
+}
+.project-context p:last-child, .project-blockers > p:not(.project-blocker-item) {
+  color: var(--text-secondary);
+}
+.project-priorities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.project-upcoming, .project-blockers {
+  padding: 1rem;
+  border-top: 2px solid var(--border-light);
+}
+.project-upcoming {
+  background: var(--surface-secondary);
+  border-color: var(--primary);
+}
+.project-delivery-name {
+  display: block;
+}
+.project-delivery-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(6rem, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: .35rem 1rem;
+}
+@media (max-width: 640px) {
+  .project-delivery-list li { grid-template-columns: minmax(0, 1fr) auto; }
+}
+.project-upcoming strong {
+  display: block;
+  font-size: 1.2rem;
+}
+.project-overview li + li {
+  border-top: 1px solid var(--border-light);
+  margin-top: .5rem;
+  padding-top: .5rem;
+}
+.project-filter-panel summary, [data-card-organization] summary {
+  cursor: pointer;
+  padding-block: .5rem;
+}
+.project-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-block: .5rem;
+}
+.project-filter-panel[open] {
+  flex-basis: 100%;
+}
+[data-card-organization][hidden] {
+  display: none;
 }
 
 .project-icon-action {
@@ -9124,27 +9206,30 @@ body.ticket-timeline-open {
    ============================================================ */
 
 .project-board-members {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.5rem 1rem;
-  margin-bottom: 1rem;
-  border: 1px solid var(--fd-border);
-  border-radius: var(--fd-radius-control);
-  background: var(--fd-surface-secondary, var(--surface));
+  margin-bottom: .75rem;
 }
-
-.project-board-members-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
+.project-board-members[open] > * + * {
+  margin-top: .5rem;
+}
+.project-board-members-title, .project-filter-panel summary, [data-card-organization] summary {
+  cursor: pointer;
+}
+.project-blocker-item {
+  display: grid;
+  gap: .15rem;
+  margin-bottom: .5rem;
+}
+.project-blocker-item a {
+  font-weight: 600;
+  color: var(--primary);
+}
+.project-blocker-item small, .project-blocker-item time {
+  color: var(--text-secondary);
+  font-size: .8125rem;
 }
 
 .project-board-members-title {
-  display: inline-flex;
+  display: list-item;
   align-items: center;
   gap: 0.35rem;
   font-size: 0.8125rem;

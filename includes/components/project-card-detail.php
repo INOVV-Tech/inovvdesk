@@ -8,7 +8,7 @@
  * Included from pages/project.php after the board is rendered.
  */
 
-function project_render_card_detail_modal(array $agents = []): void
+function project_render_card_detail_modal(array $agents = [], ?callable $render_organization = null): void
 {
     ?>
     <!-- Card detail modal (description, comments, checklists, attachments) -->
@@ -47,6 +47,7 @@ function project_render_card_detail_modal(array $agents = []): void
                 </div>
 
                 <div class="project-card-detail-meta" data-project-card-detail-meta></div>
+                <?php if ($render_organization) $render_organization(); ?>
                 <button type="button" class="fd-button fd-button--secondary" data-complete-task hidden><?= e(t('Complete task')) ?></button>
                 <section data-project-completion hidden>
                     <h4><?= e(t('Log time or enter a reason to complete this task.')) ?></h4>

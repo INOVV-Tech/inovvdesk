@@ -79,30 +79,33 @@ function project_render_board_grid_card(array $board, bool $is_archived = false,
             <?php endif; ?>
         </a>
         <?php if (!empty($board['workspace_enabled']) && !$is_archived) {
-            project_render_next_delivery($board_id, $next);
+            project_render_next_delivery($board_id, $next, false, true);
         } ?>
         <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
-        <div class="project-board-card-actions">
-            <button type="button" class="project-icon-action" title="<?php echo e(t('Rename')); ?>"
-                    data-project-action="board-open-edit" data-project-board-id="<?php echo $board_id; ?>">
-                <?php echo get_icon('edit', 'w-4 h-4'); ?>
-            </button>
-            <button type="button" class="project-icon-action" title="<?php echo $is_archived ? e(t('Restore project')) : e(t('Archive project')); ?>"
-                    data-project-action="board-archive" data-project-board-id="<?php echo $board_id; ?>"
-                    data-project-archived="<?php echo $is_archived ? '1' : '0'; ?>">
-                <?php echo $is_archived ? get_icon('undo', 'w-4 h-4') : get_icon('archive', 'w-4 h-4'); ?>
-            </button>
-            <button type="button" class="project-icon-action project-icon-action--danger" title="<?php echo e(t('Delete project')); ?>"
-                    data-project-action="board-delete" data-project-board-id="<?php echo $board_id; ?>">
-                <?php echo get_icon('trash', 'w-4 h-4'); ?>
-            </button>
-        </div>
+        <details class="project-board-card-actions">
+            <summary aria-label="<?= e(t('Actions') . ' · ' . $board_name) ?>">•••</summary>
+            <div class="project-action-list">
+                <button type="button" class="project-icon-action" title="<?php echo e(t('Rename')); ?>"
+                        data-project-action="board-open-edit" data-project-board-id="<?php echo $board_id; ?>">
+                    <?php echo get_icon('edit', 'w-4 h-4'); ?> <?= e(t('Rename')) ?>
+                </button>
+                <button type="button" class="project-icon-action" title="<?php echo $is_archived ? e(t('Restore project')) : e(t('Archive project')); ?>"
+                        data-project-action="board-archive" data-project-board-id="<?php echo $board_id; ?>"
+                        data-project-archived="<?php echo $is_archived ? '1' : '0'; ?>">
+                    <?php echo $is_archived ? get_icon('undo', 'w-4 h-4') : get_icon('archive', 'w-4 h-4'); ?> <?= e($is_archived ? t('Restore project') : t('Archive project')) ?>
+                </button>
+                <button type="button" class="project-icon-action project-icon-action--danger" title="<?php echo e(t('Delete project')); ?>"
+                        data-project-action="board-delete" data-project-board-id="<?php echo $board_id; ?>">
+                    <?php echo get_icon('trash', 'w-4 h-4'); ?> <?= e(t('Delete project')) ?>
+                </button>
+            </div>
+        </details>
         <?php endif; ?>
     </article>
     <?php
 }
 
-function project_render_next_delivery(int $board_id, ?array $delivery, bool $manage = false): void
+function project_render_next_delivery(int $board_id, ?array $delivery, bool $manage = false, bool $compact = false): void
 {
     ?>
     <section data-project-next-delivery class="space-y-2">
@@ -113,13 +116,15 @@ function project_render_next_delivery(int $board_id, ?array $delivery, bool $man
                 <button type="button" class="fd-button fd-button--secondary fd-button--sm" data-first-delivery><?= e(t('Add first delivery')) ?></button>
             <?php endif; ?>
         <?php else: ?>
-            <p><strong><?= e($delivery['name']) ?></strong> · <time datetime="<?= e($delivery['due_date']) ?>"><?= e(format_date($delivery['due_date'], 'd/m/Y')) ?></time> · <?= e($delivery['owner_name']) ?>
+            <p><strong class="project-delivery-name"><?= e($delivery['name']) ?></strong> <time datetime="<?= e($delivery['due_date']) ?>"><?= e(format_date($delivery['due_date'], 'd/m/Y')) ?></time> · <?= e($delivery['owner_name']) ?>
                 <?php if ($delivery['due_date'] < date('Y-m-d')): ?><span class="project-card-due overdue"><?= e(t('Overdue')) ?></span><?php endif; ?></p>
-            <?php if (empty($delivery['blockers'])): ?><p><?= e(t('No visible blockers')) ?></p><?php endif; ?>
+            <?php if ($compact && !empty($delivery['blockers'])): ?><details><summary><?= e(t('Blockers')) ?> (<?= count($delivery['blockers']) ?>)</summary><?php endif; ?>
+            <?php if (!$compact && empty($delivery['blockers'])): ?><p><?= e(t('No visible blockers')) ?></p><?php endif; ?>
             <?php foreach ($delivery['blockers'] ?? [] as $blocker): ?>
                 <p><a href="<?= e(url('project',['board_id'=>$board_id,'tab'=>'board','card_id'=>$blocker['card_id']])) ?>"><?= e($blocker['title']) ?></a>
                     · <?= e($blocker['reason']) ?> · <?= e($blocker['next_actor']) ?></p>
             <?php endforeach; ?>
+            <?php if ($compact && !empty($delivery['blockers'])): ?></details><?php endif; ?>
             <?php if ($manage): ?>
                 <form method="post">
                     <?= csrf_field() ?><input type="hidden" name="project_action" value="delivery-status">
@@ -179,30 +184,28 @@ function project_render_board_header(array $board): void
 function project_render_board_members(int $board_id, array $members, array $candidates = [], bool $can_manage = false): void
 {
     ?>
-    <div class="project-board-members" data-project-board-members>
-        <div class="project-board-members-head">
-            <span class="project-board-members-title">
-                <?php echo get_icon('users', 'w-4 h-4'); ?>
-                <?php echo e(t('Board members')); ?>
-            </span>
-            <?php if ($can_manage): ?>
-                <div class="project-board-member-add">
-                    <select class="form-select project-member-candidates-select"
-                            aria-label="<?php echo e(t('Add member')); ?>">
-                        <option value=""><?php echo e(t('Add member')); ?>...</option>
-                        <?php foreach ($candidates as $candidate): ?>
-                            <option value="<?php echo (int) ($candidate['id'] ?? 0); ?>">
-                                <?php echo e($candidate['name']); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <button type="button" class="fd-button fd-button--primary fd-button--sm"
-                            data-project-action="member-add" data-project-board-id="<?php echo $board_id; ?>">
-                        <?php echo e(t('Add')); ?>
-                    </button>
-                </div>
-            <?php endif; ?>
-        </div>
+    <details class="project-board-members" data-project-board-members>
+        <summary class="project-board-members-title">
+            <?php echo get_icon('users', 'w-4 h-4'); ?>
+            <?php echo e(t('Board members')); ?> (<?= count($members) ?>)
+        </summary>
+        <?php if ($can_manage): ?>
+            <div class="project-board-member-add">
+                <select class="form-select project-member-candidates-select"
+                        aria-label="<?php echo e(t('Add member')); ?>">
+                    <option value=""><?php echo e(t('Add member')); ?>...</option>
+                    <?php foreach ($candidates as $candidate): ?>
+                        <option value="<?php echo (int) ($candidate['id'] ?? 0); ?>">
+                            <?php echo e($candidate['name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="button" class="fd-button fd-button--primary fd-button--sm"
+                        data-project-action="member-add" data-project-board-id="<?php echo $board_id; ?>">
+                    <?php echo e(t('Add')); ?>
+                </button>
+            </div>
+        <?php endif; ?>
         <div class="project-board-member-list">
             <?php if (empty($members)): ?>
                 <span class="project-board-members-empty"><?php echo e(t('No members yet')); ?></span>
@@ -230,7 +233,7 @@ function project_render_board_members(int $board_id, array $members, array $cand
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
-    </div>
+    </details>
     <?php
 }
 
@@ -415,6 +418,8 @@ function project_render_board_filters(array $state, int $board_id, array $agents
     $state_priority = (string) ($state['priority'] ?? 'all');
     $state_due = (string) ($state['due'] ?? 'all');
     $state_search = (string) ($state['search'] ?? '');
+    $filter_count = count(array_filter([$state_assignee, $state_priority, $state_due], static fn($value) => $value !== 'all'))
+        + (int) !empty($state['front_id']);
     $clear_url = url('project', ['board_id' => $board_id, 'tab' => 'board']);
     ?>
     <form class="project-board-filters" method="get" action="index.php"
@@ -422,17 +427,6 @@ function project_render_board_filters(array $state, int $board_id, array $agents
         <input type="hidden" name="page" value="project">
         <input type="hidden" name="tab" value="board">
         <input type="hidden" name="board_id" value="<?php echo $board_id; ?>">
-        <?php if ($fronts): ?>
-            <label class="project-filter-group"><?= e(t('Workstream')) ?>
-                <select name="front_id" class="form-select project-filter-select">
-                    <option value=""><?= e(t('All workstreams')) ?></option>
-                    <?php foreach ($fronts as $front): ?>
-                        <option value="<?= (int) $front['id'] ?>" <?= (int) ($state['front_id'] ?? 0) === (int) $front['id'] ? 'selected' : '' ?>><?= e($front['name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-        <?php endif; ?>
-
         <div class="project-filter-group project-filter-search">
             <label class="project-filter-label" for="project-filter-search">
                 <?php echo get_icon('search', 'w-3.5 h-3.5'); ?>
@@ -445,48 +439,64 @@ function project_render_board_filters(array $state, int $board_id, array $agents
                    aria-label="<?php echo e(t('Search cards...')); ?>">
         </div>
 
-        <div class="project-filter-group">
-            <label class="project-filter-label" for="project-filter-assignee"><?php echo e(t('Assignee')); ?></label>
-            <select id="project-filter-assignee" name="assignee"
-                    class="form-select project-filter-select">
-                <option value="all" <?php echo $state_assignee === 'all' ? 'selected' : ''; ?>><?php echo e(t('Any assignee')); ?></option>
-                <option value="unassigned" <?php echo $state_assignee === 'unassigned' ? 'selected' : ''; ?>><?php echo e(t('Unassigned')); ?></option>
-                <?php foreach ($agents as $agent): ?>
-                    <option value="<?php echo (int) ($agent['id'] ?? 0); ?>"
-                        <?php echo (string) $state_assignee === (string) ($agent['id'] ?? '') ? 'selected' : ''; ?>>
-                        <?php echo e($agent['name']); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
+        <details class="project-filter-panel">
+            <summary><?= e(t('Filters')) ?><?= $filter_count ? ' (' . $filter_count . ')' : '' ?></summary>
+            <div class="project-filter-options">
+                <?php if ($fronts): ?>
+                    <label class="project-filter-group"><?= e(t('Workstream')) ?>
+                        <select name="front_id" class="form-select project-filter-select">
+                            <option value=""><?= e(t('All workstreams')) ?></option>
+                            <?php foreach ($fronts as $front): ?>
+                                <option value="<?= (int) $front['id'] ?>" <?= (int) ($state['front_id'] ?? 0) === (int) $front['id'] ? 'selected' : '' ?>><?= e($front['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                <?php endif; ?>
 
-        <div class="project-filter-group">
-            <label class="project-filter-label" for="project-filter-priority"><?php echo e(t('Priority')); ?></label>
-            <select id="project-filter-priority" name="priority"
-                    class="form-select project-filter-select">
-                <option value="all" <?php echo $state_priority === 'all' ? 'selected' : ''; ?>><?php echo e(t('Any priority')); ?></option>
-                <?php foreach (project_priority_keys() as $priority_key): ?>
-                    <option value="<?php echo e($priority_key); ?>"
-                        <?php echo $state_priority === $priority_key ? 'selected' : ''; ?>>
-                        <?php echo e(project_priority_label($priority_key)); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
+                <div class="project-filter-group">
+                    <label class="project-filter-label" for="project-filter-assignee"><?php echo e(t('Assignee')); ?></label>
+                    <select id="project-filter-assignee" name="assignee"
+                            class="form-select project-filter-select">
+                        <option value="all" <?php echo $state_assignee === 'all' ? 'selected' : ''; ?>><?php echo e(t('Any assignee')); ?></option>
+                        <option value="unassigned" <?php echo $state_assignee === 'unassigned' ? 'selected' : ''; ?>><?php echo e(t('Unassigned')); ?></option>
+                        <?php foreach ($agents as $agent): ?>
+                            <option value="<?php echo (int) ($agent['id'] ?? 0); ?>"
+                                <?php echo (string) $state_assignee === (string) ($agent['id'] ?? '') ? 'selected' : ''; ?>>
+                                <?php echo e($agent['name']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
-        <div class="project-filter-group">
-            <label class="project-filter-label" for="project-filter-due"><?php echo e(t('Due date')); ?></label>
-            <select id="project-filter-due" name="due"
-                    class="form-select project-filter-select">
-                <?php foreach (project_board_filter_due_options() as $due_key): ?>
-                    <option value="<?php echo e($due_key); ?>"
-                        <?php echo $state_due === $due_key ? 'selected' : ''; ?>>
-                        <?php echo e(t(project_board_filter_due_label($due_key))); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </div>
+                <div class="project-filter-group">
+                    <label class="project-filter-label" for="project-filter-priority"><?php echo e(t('Priority')); ?></label>
+                    <select id="project-filter-priority" name="priority"
+                            class="form-select project-filter-select">
+                        <option value="all" <?php echo $state_priority === 'all' ? 'selected' : ''; ?>><?php echo e(t('Any priority')); ?></option>
+                        <?php foreach (project_priority_keys() as $priority_key): ?>
+                            <option value="<?php echo e($priority_key); ?>"
+                                <?php echo $state_priority === $priority_key ? 'selected' : ''; ?>>
+                                <?php echo e(project_priority_label($priority_key)); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
 
+                <div class="project-filter-group">
+                    <label class="project-filter-label" for="project-filter-due"><?php echo e(t('Due date')); ?></label>
+                    <select id="project-filter-due" name="due"
+                            class="form-select project-filter-select">
+                        <?php foreach (project_board_filter_due_options() as $due_key): ?>
+                            <option value="<?php echo e($due_key); ?>"
+                                <?php echo $state_due === $due_key ? 'selected' : ''; ?>>
+                                <?php echo e(t(project_board_filter_due_label($due_key))); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+            </div>
+        </details>
         <div class="project-filter-actions">
             <button type="submit" class="fd-button fd-button--primary fd-button--sm">
                 <?php echo e(t('Apply')); ?>

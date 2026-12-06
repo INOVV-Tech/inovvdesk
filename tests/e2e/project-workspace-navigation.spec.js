@@ -199,6 +199,7 @@ test('@pw018-filtro-frente selecionar e limpar frente conserva os limites do lei
   }
   await visit(page,await as(f.viewer),boardUrl(f.a.id,'board'));
   const filters = page.locator('.project-board-filters');
+  await filters.locator('summary').click();
   await filters.locator('select[name="front_id"]').selectOption({label:'Back-end'});
   await filters.locator('button[type="submit"]').click();
   const titles = page.locator('article[data-project-card-id] .project-card-title');
@@ -274,4 +275,22 @@ test('@pw020-paginacao seis atribuições sem repetição, validação, vazio e 
   await expect(panel.locator('.work-my-cards-item')).toHaveCount(5);
   await panel.getByRole('button',{name:/próxima|next/i}).click();
   await expect(panel.locator('.work-my-cards-item strong')).toHaveText(['Tarefa 6']);
+});
+
+test('organização no celular usa a frente e a entrega do cartão aberto', async ({ page }) => {
+  const { f, admin } = await pilot();
+  const front = await addFront(f, admin, 'Implantação');
+  const delivery = await addDelivery(f, admin, 'Publicar portal', day(2));
+  const card = f.card('Validar acessos');
+  await ok(await associate(admin, f.a, card, front, delivery));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, await as(f.agent), boardUrl(f.a.id, 'board') + '&card_id=' + card);
+  const organize = page.locator('[data-card-organization]');
+  await organize.locator('summary').click();
+  await expect(organize.locator('[name=front_id]')).toHaveValue(String(front));
+  await expect(organize.locator('[name=delivery_id]')).toHaveValue(String(delivery));
+  await organize.locator('[name=delivery_id]').selectOption('0');
+  await organize.locator('form').first().getByRole('button').click();
+  await expect.poll(() => scalar('SELECT IFNULL(delivery_id,0) FROM project_cards WHERE id=' + card)).toBe('0');
+  expect(scalar('SELECT front_id FROM project_cards WHERE id=' + card)).toBe(String(front));
 });

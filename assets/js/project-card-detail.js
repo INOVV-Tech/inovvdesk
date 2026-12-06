@@ -22,6 +22,7 @@
     var editCommentId = 0;
     var opener = null;
     var loadSequence = 0;
+    var organization = modal.querySelector('[data-card-organization]');
     var timeSection = modal.querySelector('[data-project-time]');
     var timeForm = timeSection.querySelector('form');
     var timeOpener = null;
@@ -87,6 +88,7 @@
 
     function openCardDetail(cardId, opts) {
         opts = opts || {};
+        if (organization) organization.hidden = true;
         pendingMove = opts.move || null;
         completeWithTime = false;
         completion.hidden = true;
@@ -224,6 +226,16 @@
     function renderDetail(detail) {
         renderDetailMeta();
         renderTime(detail.time);
+        if (organization) {
+            organization.hidden = !detail.actions.can_execute || Number(currentCard.is_archived) === 1;
+            organization.open = false;
+            organization.querySelectorAll('form').forEach(function (form) {
+                form.reset();
+                form.elements.card_id.value = currentCardId;
+            });
+            organization.querySelector('[name="front_id"]').value = currentCard.front_id || 0;
+            organization.querySelector('[name="delivery_id"]').value = currentCard.delivery_id || 0;
+        }
         completeButton.dataset.destination = detail.final_list_id || 0;
         completeButton.hidden = !detail.actions.can_execute || !detail.final_list_id || Number(detail.final_list_id) === Number(currentCard.list_id);
         var history = modal.querySelector('[data-project-history]');

@@ -128,7 +128,7 @@ require_once BASE_PATH . '/includes/header.php';
 </section>
 
 <?php project_render_modal_templates($project_lists, $project_agents); ?>
-<?php project_render_card_detail_modal($project_agents); ?>
+<?php project_render_card_detail_modal($project_agents, $workspace_enabled && $project_role !== 'viewer' ? $render_card_organization : null); ?>
 
 <script defer src="<?php echo e(foxdesk_asset_url('assets/js/project-board.js')); ?>"></script>
 <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
