@@ -139,6 +139,17 @@ function project_workspace_card_blockers(int $card_id): array
         WHERE k.card_id=? ORDER BY k.started_at DESC,k.id DESC", [$card_id]);
 }
 
+function project_workspace_children(int $board_id, array $user): array
+{
+    $scope = project_board_scope_sql('b', $user);
+    $fronts = project_front_scope_sql('c.board_id', 'c.front_id', $user);
+    return db_fetch_all("SELECT b.id, b.name, CONCAT_WS(' ',u.first_name,u.last_name) AS lead_name,
+        (SELECT COUNT(*) FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
+         WHERE c.board_id=b.id AND k.resolved_at IS NULL AND $fronts) AS blockers
+        FROM project_boards b LEFT JOIN users u ON u.id=b.manager_id
+        WHERE b.parent_board_id=? AND b.is_archived=0 AND $scope ORDER BY b.name,b.id", [$board_id]);
+}
+
 function project_workspace_people(): array
 {
     return db_fetch_all("SELECT id, CONCAT_WS(' ',first_name,last_name) AS name FROM users
@@ -181,6 +192,34 @@ function project_workspace_text(array $input, string $field): string
     return $value;
 }
 
+/** The caller holds the root board lock and owns the transaction. */
+function project_workspace_create_child(array $root, array $actor, array $input): void
+{
+    if (!empty($root['parent_board_id']) || !empty($root['is_archived'])) {
+        throw new DomainException(t('Only an active root project can have subprojects.'), 409);
+    }
+    $lead = project_workspace_staff((int) ($input['manager_id'] ?? 0));
+    $members = $input['member_ids'] ?? [];
+    if (!is_array($members)) throw new InvalidArgumentException(t('Select a team member.'));
+    $child = (int) db_insert('project_boards', [
+        'parent_board_id' => $root['id'],
+        'organization_id' => $root['organization_id'],
+        'name' => project_board_validate_name($input['name'] ?? ''),
+        'workspace_enabled' => 1,
+        'manager_id' => $lead['id'],
+        'color' => $root['color'],
+        'created_by' => $actor['id'],
+    ]);
+    foreach ($members as $member) {
+        project_workspace_set_role($child, (int) $member, 'contributor');
+    }
+    project_workspace_set_role($child, (int) $lead['id'], 'manager');
+    foreach (project_board_template_lists('development') as $position => $name) {
+        db_insert('project_lists', ['board_id' => $child, 'name' => t($name),
+            'sort_order' => $position, 'is_done' => (int) ($name === 'Done')]);
+    }
+}
+
 /** All related changes commit together, including activation and reassignment of the lead. */
 function project_workspace_save(array $board, array $user, array $input, array $files): void
 {
@@ -218,6 +257,9 @@ function project_workspace_save(array $board, array $user, array $input, array $
             }
         }
         switch ($action) {
+            case 'subproject':
+                project_workspace_create_child($locked, $user, $input);
+                break;
             case 'activate':
                 if (!array_key_exists('organization_id', $input) || ($input['members_reviewed'] ?? '') !== '1') {
                     throw new InvalidArgumentException(t('Review the company, members and roles.'));
@@ -238,6 +280,9 @@ function project_workspace_save(array $board, array $user, array $input, array $
                 db_update('project_boards', ['organization_id'=>$organization ?: null, 'manager_id'=>$manager,'workspace_enabled'=>1], 'id=?', [$id]);
                 break;
             case 'pause':
+                if (!empty($locked['parent_board_id']) || db_fetch_one('SELECT id FROM project_boards WHERE parent_board_id=? LIMIT 1', [$id])) {
+                    throw new DomainException(t('Projects in a hierarchy must keep the workspace enabled.'), 409);
+                }
                 db_update('project_boards', ['workspace_enabled'=>0], 'id=?', [$id]);
                 break;
             case 'settings':
