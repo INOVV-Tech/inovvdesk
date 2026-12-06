@@ -1,5 +1,14 @@
 <?php
 return [
+    'Subprojects' => 'Subprojects',
+    'Subproject' => 'Subproject',
+    'Create subproject' => 'Create subproject',
+    'Subproject name' => 'Subproject name',
+    'Contributors' => 'Contributors',
+    'Selected people can work on this subproject. Root project managers can follow its progress.' => 'Selected people can work on this subproject. Root project managers can follow its progress.',
+    'Only an active root project can have subprojects.' => 'Only an active root project can have subprojects.',
+    'Projects in a hierarchy must keep the workspace enabled.' => 'Projects in a hierarchy must keep the workspace enabled.',
+    'Remove subprojects before deleting this project.' => 'Remove subprojects before deleting this project.',
     'Link or create ticket' => 'Link or create ticket',
     'Linked ticket' => 'Linked ticket',
     'Create an internal ticket for the new workstream.' => 'Create an internal ticket for the new workstream.',
