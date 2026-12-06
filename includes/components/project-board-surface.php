@@ -13,11 +13,14 @@ function project_render_board_grid(array $boards, array $organizations = [], arr
     $groups = [];
     $names = array_column($organizations, 'name', 'id');
     $archived_boards = [];
+    $visible_active = array_column(array_filter($boards, static fn($board) => empty($board['is_archived'])), null, 'id');
+    $child_counts = array_count_values(array_map('intval', array_filter(array_column($visible_active, 'parent_board_id'))));
     usort($boards, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']) ?: $a['id'] <=> $b['id']);
     foreach ($boards as $board) {
         if (!empty($board['is_archived'])) {
             $archived_boards[] = $board;
-        } else {
+        } elseif (!isset($visible_active[$board['parent_board_id'] ?? 0])) {
+            $board['visible_child_count'] = $child_counts[$board['id']] ?? 0;
             $groups[(int) ($board['organization_id'] ?? 0)][] = $board;
         }
     }
@@ -74,6 +77,11 @@ function project_render_board_grid_card(array $board, bool $is_archived = false,
         <span class="project-board-swatch" style="background: <?php echo e($board_color); ?>;"></span>
         <a href="<?php echo e($board_url); ?>" class="project-board-card-body" title="<?php echo e($board_name); ?>">
             <strong class="project-board-card-name"><?php echo e($board_name); ?></strong>
+            <?php if (!empty($board['visible_child_count'])): ?>
+                <small><?= e(t('Subprojects')) ?> (<?= (int) $board['visible_child_count'] ?>)</small>
+            <?php elseif (!empty($board['parent_board_id'])): ?>
+                <small><?= e(t('Subproject')) ?></small>
+            <?php endif; ?>
             <?php if (trim((string) ($board['description'] ?? '')) !== ''): ?>
                 <span class="project-board-card-description"><?php echo e($board['description']); ?></span>
             <?php endif; ?>
@@ -137,7 +145,7 @@ function project_render_next_delivery(int $board_id, ?array $delivery, bool $man
     <?php
 }
 
-function project_render_board_header(array $board): void
+function project_render_board_header(array $board, ?array $parent = null): void
 {
     $board_id = (int) ($board['id'] ?? 0);
     ?>
@@ -150,6 +158,7 @@ function project_render_board_header(array $board): void
                 <a href="<?php echo url('projects'); ?>" class="project-board-back">
                     <?php echo get_icon('chevron-left', 'w-4 h-4'); ?><?php echo e(t('Projects')); ?>
                 </a>
+                <?php if ($parent): ?> / <a class="project-board-back" href="<?= e(project_board_url($parent)) ?>"><?= e($parent['name']) ?></a><?php endif; ?>
             </p>
             <h1 class="project-board-title"><?php echo e($board['name']); ?></h1>
             <?php if (trim((string) ($board['description'] ?? '')) !== ''): ?>

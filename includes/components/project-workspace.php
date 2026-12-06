@@ -95,6 +95,7 @@ $next = project_workspace_next_deliveries([$project_board_id], $user)[$project_b
             <?php endforeach; ?>
         </section>
     </div>
+    <?php if (empty($project_board['parent_board_id'])) require __DIR__ . '/project-subprojects.php'; ?>
     <?php if ($deliveries): ?>
         <section class="fd-card p-4"><h2><?= e(t('Deliveries')) ?></h2>
             <ul class="project-delivery-list"><?php foreach ($deliveries as $delivery): ?><li>

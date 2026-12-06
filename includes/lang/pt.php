@@ -1,5 +1,14 @@
 <?php
 return [
+    'Subprojects' => 'Subprojetos',
+    'Subproject' => 'Subprojeto',
+    'Create subproject' => 'Criar subprojeto',
+    'Subproject name' => 'Nome do subprojeto',
+    'Contributors' => 'Colaboradores',
+    'Selected people can work on this subproject. Root project managers can follow its progress.' => 'As pessoas selecionadas podem trabalhar neste subprojeto. Os gestores do projeto raiz podem acompanhar o andamento.',
+    'Only an active root project can have subprojects.' => 'Somente um projeto raiz ativo pode ter subprojetos.',
+    'Projects in a hierarchy must keep the workspace enabled.' => 'Projetos com vínculo entre raiz e subprojeto precisam manter o espaço de trabalho ativo.',
+    'Remove subprojects before deleting this project.' => 'Remova os subprojetos antes de excluir este projeto.',
     'Link or create ticket' => 'Vincular ou criar ticket',
     'Linked ticket' => 'Ticket vinculado',
     'Create an internal ticket for the new workstream.' => 'Crie um ticket interno para a nova frente.',

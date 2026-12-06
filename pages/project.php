@@ -88,13 +88,15 @@ $project_member_candidates = project_board_member_candidates($project_board_id);
 $project_admin_can_manage_members = $workspace_enabled ? $project_role === 'manager' : project_board_admin_can_manage_members($user);
 $project_archived_cards = project_archived_cards_for_board($project_board_id, $selected_front);
 
+$parent = !empty($project_board['parent_board_id']) ? project_board_get_visible($project_board['parent_board_id']) : null;
+if ($parent && !project_can_view_board($parent, $user)) $parent = null;
 require_once BASE_PATH . '/includes/header.php';
 ?>
 
 <section class="fd-card fd-page-section project-board-page" data-project-board data-open-card="<?= $requested_card_id ?>"
          data-app-contract-surface="project"
          data-app-contract-action="app-project-board">
-    <?php project_render_board_header($project_board); ?>
+    <?php project_render_board_header($project_board, $parent); ?>
     <?php require BASE_PATH . '/includes/components/project-workspace.php'; ?>
     <?php if (!$workspace_general): ?>
 
