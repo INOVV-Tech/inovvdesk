@@ -142,7 +142,7 @@ test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async ({page}) =
   await page.context().addCookies((await manager.r.storageState()).cookies);
   await page.goto(boardUrl(g.a.id));
   const settings=page.locator('[data-project-settings]');
-  await settings.locator('summary').click();
+  await settings.locator(':scope > summary').click();
   const company=settings.locator('select[name=organization_id]');
   await expect(company).toBeVisible();
   await expect(company.locator('option[value="'+other+'"]')).toHaveCount(0);
