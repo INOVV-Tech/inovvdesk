@@ -1,5 +1,11 @@
 <?php
 return [
+    'Project details' => 'Dados do projeto',
+    'Project roles' => 'Papéis no projeto',
+    'Workstream access' => 'Acesso às frentes',
+    'Board and workstreams' => 'Quadro e frentes',
+    'Add a link or upload a file' => 'Informe um link ou envie um arquivo',
+    'Changes saved.' => 'Alterações salvas.',
     'Subprojects' => 'Subprojetos',
     'Subproject' => 'Subprojeto',
     'Create subproject' => 'Criar subprojeto',

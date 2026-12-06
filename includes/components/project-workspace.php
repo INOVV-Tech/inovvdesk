@@ -1,7 +1,8 @@
 <?php
 /** Workspace forms post to the same board URL, including its active tab. */
-$form = static function (string $action): void {
-    echo '<form method="post" class="space-y-2 mb-4" enctype="multipart/form-data">'
+$form = static function (string $action, string $anchor = ''): void {
+    $target = $anchor !== '' ? ' action="#' . e($anchor) . '"' : '';
+    echo '<form method="post"' . $target . ' class="space-y-2 mb-4" enctype="multipart/form-data">'
         . csrf_field() . '<input type="hidden" name="project_action" value="' . e($action) . '">';
 };
 $select = static function (string $label, string $name, array $options, $current = null): void {
@@ -15,7 +16,7 @@ $submit = static function (string $label): void {
     echo '<button class="fd-button fd-button--secondary fd-button--sm" type="submit">' . e($label) . '</button></form>';
 };
 $roles = ['viewer'=>t('View project'),'contributor'=>t('Contribute'),'manager'=>t('Manage project access')];
-if ($project_workspace_error) {
+if ($project_workspace_error && !($workspace_general && $project_role === 'manager' && $posted_section)) {
     echo '<p role="alert" class="fd-card">' . e($project_workspace_error) . '</p>';
 }
 if (!$workspace_enabled && $user['role'] !== 'admin') {
@@ -115,35 +116,5 @@ $next = project_workspace_next_deliveries([$project_board_id], $user)[$project_b
     <?php if ($fronts): ?><section class="fd-card p-4"><h2><?= e(t('Workstreams')) ?></h2>
         <ul><?php foreach ($fronts as $front): ?><li><a href="<?= e(url('project',['board_id'=>$project_board_id,'tab'=>'board','front_id'=>$front['id']])) ?>"><?= e($front['name']) ?></a></li><?php endforeach; ?></ul>
     </section><?php endif; ?>
-    <?php if ($project_role === 'manager'): ?>
-        <details class="fd-card p-4" data-project-settings><summary><?= e(t('Manage project')) ?></summary>
-            <?php $form('settings');
-            if (!$project_board['organization_id']) {
-                $companies = array_column(get_organizations(),'name','id');
-                $allowed = user_selectable_organization_ids($user);
-                if ($allowed !== null) $companies = array_intersect_key($companies,array_flip($allowed));
-                $select(t('Company'),'organization_id',[0=>t('No company')] + $companies,0);
-            } ?>
-            <label class="block"><?= e(t('Objective')) ?> <textarea name="objective" class="form-input"><?= e($project_board['objective']) ?></textarea></label>
-            <?php $select(t('Project lead'),'manager_id',$people,$project_board['manager_id']); $submit(t('Save project')); ?>
-            <?php $form('role'); $select(t('Person'),'user_id',$people); $select(t('Role'),'role',$roles); $submit(t('Save role')); ?>
-            <?php $form('final-list'); $final = array_values(array_filter($project_lists,static fn($l)=>!empty($l['is_done'])));
-            $select(t('Final column'),'final_list_id',$list_options,$final[0]['id'] ?? null); $submit(t('Save final column')); ?>
-            <?php $form('front'); ?>
-            <label class="block"><?= e(t('New workstream')) ?> <input class="form-input" name="name" required></label>
-            <?php $select(t('Visibility'),'visibility',['shared'=>t('Shared workstream'),'restricted'=>t('Restricted workstream')]); $submit(t('Add workstream')); ?>
-            <?php if ($fronts) { $form('front-member'); $select(t('Workstream'),'front_id',array_column($fronts,'name','id'));
-                $select(t('Member'),'user_id',$people); $select(t('Access'),'grant',[1=>t('Grant'),0=>t('Revoke')]); $submit(t('Update access')); } ?>
-            <?php $form('delivery'); ?>
-            <label class="block"><?= e(t('New delivery')) ?> <input class="form-input" name="name" data-delivery-name required></label>
-            <label class="block"><?= e(t('Delivery date')) ?> <input class="form-input" type="date" name="due_date" required></label>
-            <?php $select(t('Delivery owner'),'owner_id',$people); $submit(t('Add delivery')); ?>
-            <?php $form('document'); ?>
-            <label class="block"><?= e(t('Document title')) ?> <input class="form-input" name="title" required></label>
-            <label class="block"><?= e(t('Link')) ?> <input class="form-input" type="url" name="url"></label>
-            <label class="block"><?= e(t('File')) ?> <input type="file" name="file"></label>
-            <?php $select(t('Document workstream'),'front_id',[0=>t('Whole project')] + array_column($fronts,'name','id')); $submit(t('Add document')); ?>
-            <?php if ($user['role'] === 'admin') { $form('pause'); $submit(t('Disable pilot')); } ?>
-        </details>
-    <?php endif; ?>
+    <?php if ($project_role === 'manager') require __DIR__ . '/project-settings.php'; ?>
 </div>

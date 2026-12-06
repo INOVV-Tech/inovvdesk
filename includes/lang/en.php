@@ -1,5 +1,11 @@
 <?php
 return [
+    'Project details' => 'Project details',
+    'Project roles' => 'Project roles',
+    'Workstream access' => 'Workstream access',
+    'Board and workstreams' => 'Board and workstreams',
+    'Add a link or upload a file' => 'Add a link or upload a file',
+    'Changes saved.' => 'Changes saved.',
     'Subprojects' => 'Subprojects',
     'Subproject' => 'Subproject',
     'Create subproject' => 'Create subproject',

@@ -37,6 +37,15 @@ if ($requested_card_id) {
         exit;
     }
 }
+$settings_sections = [
+    'settings' => 'profile', 'role' => 'access', 'front-member' => 'access',
+    'final-list' => 'workflow', 'front' => 'workflow', 'delivery' => 'deliveries',
+    'document' => 'documents', 'pause' => 'administration',
+];
+$posted_action = $_POST['project_action'] ?? null;
+$posted_section = is_string($posted_action) ? ($settings_sections[$posted_action] ?? null) : null;
+$active_section = $posted_section ?? ($_GET['manage'] ?? null);
+if (!in_array($active_section, $settings_sections, true)) $active_section = null;
 $project_workspace_error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf_token();
@@ -47,7 +56,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($return_tab === 'board' && !empty($_GET['front_id'])) {
             $return_params['front_id'] = (int) $_GET['front_id'];
         }
-        header('Location: ' . url('project', $return_params), true, 303);
+        $anchor = '';
+        if ($posted_section && $posted_action !== 'pause') {
+            $return_params['manage'] = $posted_section;
+            $anchor = '#project-settings-' . $posted_section;
+            flash(t('Changes saved.'), 'success');
+        }
+        header('Location: ' . url('project', $return_params) . $anchor, true, 303);
         exit;
     } catch (Exception $error) {
         $domain_error = $error instanceof DomainException;

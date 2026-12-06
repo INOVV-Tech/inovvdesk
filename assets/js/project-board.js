@@ -20,6 +20,7 @@
     var firstDelivery = root.querySelector('[data-first-delivery]');
     if (firstDelivery) firstDelivery.addEventListener('click', function () {
         root.querySelector('[data-project-settings]').open = true;
+        root.querySelector('#project-settings-deliveries').open = true;
         root.querySelector('[data-delivery-name]').focus();
     });
     var cfg = window.appConfig || {};
