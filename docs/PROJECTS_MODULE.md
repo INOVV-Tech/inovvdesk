@@ -111,6 +111,22 @@ project_card_attachments     (id, card_id→project_cards CASCADE, filename, ori
   e a integridade fica com o gravador único e `time_entry_origin_violations()`.
   Linhas com cartão inexistente impedem a FK: o upgrade mostra `WARN` com a
   contagem e tenta de novo na próxima execução, sem apagar dados.
+- Contrato canônico (v1, `includes/time-ledger-functions.php`):
+  - Gravação: `time_entry_write($actor, $ticket_id, $user_id, $data, $origin)` é o
+    único INSERT. Origem nula deriva do ticket (ticket interno → cartão de
+    origem); origem de cartão exige ticket interno do mesmo cartão, ticket de
+    suporte vinculado ao cartão, ou nenhum ticket (linha card-only). Sem origem
+    válida: `TimeOriginRequired` (409). Chaves de `$data` fora da lista e
+    chaves de origem são recusadas.
+  - Leitura: `time_ledger_query($reader, $filter)` e
+    `time_ledger_totals($reader, $filter, $group_by)`. A autorização é sempre
+    aplicada (`project_time_scope_sql` + `project_time_ticket_scope_sql`, a
+    única regra de `ticket_scope`). Leitor nulo ou cliente vê só suporte e
+    precisa de `ticket_ids` ou `organization_ids`. Lista vazia devolve vazio.
+    Duração = `sql_timer_duration_minutes('e.')`; organização efetiva = empresa
+    do projeto para horas de projeto, do ticket para suporte. Cada linha conta
+    uma vez em qualquer agrupamento.
+  - Integridade: `time_entry_origin_violations()` (V1..V5 devem ser 0).
 - Execute `upgrade.php` antes de usar o piloto em bases grandes: a alteração
   de `ticket_id` reconstrói a tabela.
 - Rollback:
