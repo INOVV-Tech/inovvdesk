@@ -33,6 +33,7 @@ return [
     'Totals include only hours you can access.' => 'Os totais incluem apenas as horas que você pode acessar.',
     'Company hours' => 'Horas da empresa',
     'Support and other' => 'Suporte e outros',
+    'Project time stays on its task.' => 'O tempo do projeto permanece na sua tarefa.',
     'Select a person.' => 'Selecione uma pessoa.',
     'Create the task in another column, then complete it.' => 'Crie a tarefa em outra coluna e depois conclua.',
     'Move the tasks out of both columns first.' => 'Primeiro mova as tarefas para fora das duas colunas.',

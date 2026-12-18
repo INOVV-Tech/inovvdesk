@@ -1003,7 +1003,7 @@ require_once BASE_PATH . '/includes/header.php';
                                 <?php
                                 $started_ts = strtotime((string) ($entry['started_at'] ?? ''));
                                 $ended_ts = !empty($entry['ended_at']) ? strtotime((string) $entry['ended_at']) : null;
-                                $ticket_link = ticket_url(['id' => (int) $entry['ticket_id'], 'hash' => $entry['ticket_hash'] ?? null]);
+                                $ticket_link = empty($entry['ticket_id']) ? '#' : ticket_url(['id' => (int) $entry['ticket_id'], 'hash' => $entry['ticket_hash'] ?? null]);
                                 $summary = trim((string) ($entry['summary'] ?? ''));
                                 ?>
                                 <tr>

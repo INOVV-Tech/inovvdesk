@@ -33,6 +33,7 @@ return [
     'Totals include only hours you can access.' => 'Totals include only hours you can access.',
     'Company hours' => 'Company hours',
     'Support and other' => 'Support and other',
+    'Project time stays on its task.' => 'Project time stays on its task.',
     'Select a person.' => 'Select a person.',
     'Create the task in another column, then complete it.' => 'Create the task in another column, then complete it.',
     'Move the tasks out of both columns first.' => 'Move the tasks out of both columns first.',

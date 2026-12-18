@@ -7,13 +7,38 @@ $clean = [
     'includes/modules/projects/project-permissions.php',
     'includes/modules/projects/project-workspace.php',
     'includes/modules/projects/project-boards.php',
+    'includes/components/project-period.php',
+    'includes/dashboard-functions.php',
+    'includes/modules/team/team-users.php',
+    'pages/admin/organizations.php',
+    'includes/modules/app/dashboard-compat.php',
+    'includes/modules/work/time-activity-summary.php',
 ];
+// Allowlist (F03 plan section 7 "Unchanged" and contract R5): id enrichment of the entry source, and the
+// customer (client reader) work-page reads, which only ever see support rows of their visible tickets.
+$allowed = [
+    'includes/modules/projects/project-hierarchy-time.php' => ['time_entries_source_by_id'],
+    'includes/modules/work/time-activity-summary.php' => ['time_activity_visible_ticket_totals', 'time_activity_visible_ticket_entries'],
+];
+$strip_functions = static function (string $source, array $names): string {
+    foreach ($names as $name) {
+        $start = strpos($source, 'function ' . $name . '(');
+        if ($start === false) {
+            fwrite(STDERR, 'Allowlisted function missing: ' . $name . PHP_EOL);
+            exit(1);
+        }
+        $end = strpos($source, "\n}\n", $start);
+        $source = substr($source, 0, $start) . substr($source, $end + 3);
+    }
+    return $source;
+};
 foreach ($clean as $file) {
     $source = file_get_contents($root . '/' . $file);
     if ($source === false) {
         fwrite(STDERR, 'Missing file: ' . $file . PHP_EOL);
         exit(1);
     }
+    $source = $strip_functions($source, $allowed[$file] ?? []);
     // Comments may name the table; code may not.
     $code = '';
     foreach (token_get_all($source) as $token) {

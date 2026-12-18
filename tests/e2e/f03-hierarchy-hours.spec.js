@@ -139,3 +139,57 @@ test('@f03-t11 hours UI: team panel, root rollup and company overview match the 
     await expect(page.locator('body')).not.toContainText(f.name + ' RootB');
   } finally { await crew.dispose(); }
 });
+
+test('@f03-t12 dashboard, work, team users and organization totals read the canonical ledger', async () => {
+  const f = world(), admin = { id: f.adminId };
+  // Today: a 5-minute support entry (counted before F03 too) and a 3-minute card-only entry (new: +3 exactly).
+  const today = phpAs(0, "echo json_encode(date('Y-m-d'));");
+  const now = (ticketId, cardId, minutes) => phpAs(f.adminId, `echo json_encode(time_entry_write(current_user(), ${ticketId || 'null'}, ${f.worker.id},
+    ['started_at'=>'${today} 00:00:00','ended_at'=>'${today} 00:0${minutes}:00','duration_minutes'=>${minutes}],
+    ${cardId ? "['audience'=>'project_internal','project_card_id'=>" + cardId + ']' : 'null'}));`);
+  const support1 = Number(F.scalar('SELECT id FROM tickets WHERE title=' + F.sql(f.name + ' Support O1')));
+  const teamCard = Number(F.scalar('SELECT id FROM project_cards WHERE title=' + F.sql(f.name + ' Team card')));
+  now(support1, null, 5);
+  const cardOnly = now(null, teamCard, 3);
+  const as = (user, code) => phpAs(user.id, code);
+  // Dashboard (agent): my time includes card-only work.
+  const mine = as(f.worker, "require_once BASE_PATH.'/includes/dashboard-functions.php'; echo json_encode(get_dashboard_data(current_user()));");
+  expect([mine.my_time_today, mine.my_time_week, mine.my_time_month]).toEqual([8, 8, 8]);
+  // Work page model (agent): totals and newest entry (the card-only one, titled by its card).
+  const work = as(f.worker, "echo json_encode(time_activity_work_model(current_user(), ['period'=>'this_month']));");
+  expect(work.my_totals).toEqual({ today: 8, week: 8, month: 8, selected: 8 });
+  expect(work.my_entries[0]).toMatchObject({ id: cardOnly, ticket_id: null, ticket_title: f.name + ' Team card', actual_minutes: 3 });
+  expect(work.team).toEqual([]);
+  // Admin: staff rows and dashboard team breakdown.
+  const adminWork = as(admin, "echo json_encode(time_activity_work_model(current_user(), ['period'=>'this_month']));");
+  expect(adminWork.team.find(r => r.user.id == f.worker.id).totals).toEqual({ today: 8, week: 8, month: 8, selected: 8 });
+  const dash = as(admin, "require_once BASE_PATH.'/includes/dashboard-functions.php'; echo json_encode(get_dashboard_data(current_user()));");
+  expect(dash.team_members_time.find(r => r.id == f.worker.id)).toMatchObject({ today_mins: 8, week_mins: 8, month_mins: 8 });
+  expect(dash.team_time_today).toBeGreaterThanOrEqual(8);
+  const agentActivity = as(admin, `echo json_encode(dashboard_selected_agent_activity(${f.worker.id}, true));`);
+  expect(agentActivity.totals).toEqual({ today: 8, week: 8, month: 8 });
+  expect(agentActivity.entries[0]).toMatchObject({ id: cardOnly, ticket_title: f.name + ' Team card' });
+  // Admin user list and organizations page totals (signatures unchanged).
+  expect(as(admin, 'echo json_encode(team_users_time_totals(null, null));')[f.worker.id]).toBe(2558);
+  expect(as(admin, "echo json_encode(team_users_time_totals('2026-11-01 00:00:00', '2026-11-30 23:59:59'));")[f.worker.id]).toBe(2550);
+  const orgs = as(admin, 'echo json_encode(organization_time_totals(null, null));');
+  expect([orgs[f.org], orgs[f.o2]]).toEqual([638, 1920]);
+  const november = as(admin, "echo json_encode(organization_time_totals('2026-11-01 00:00:00', '2026-11-30 23:59:59'));");
+  expect([november[f.org], november[f.o2]]).toEqual([630, 1920]);
+  // Report adjustments (admin): card-only work keeps its origin; nothing moves onto an internal ticket;
+  // making card-only work billable uses the board company's rate chain.
+  const internal = Number(F.scalar("SELECT id FROM tickets WHERE audience='project_internal' AND project_id=" + f.teamA.id + ' LIMIT 1'));
+  const supportToday = Number(F.scalar('SELECT MAX(id) FROM ticket_time_entries WHERE ticket_id=' + support1));
+  F.dbQuery('UPDATE organizations SET billable_rate=77 WHERE id=' + f.org);
+  const s = await F.session();
+  const post = fields => s.r.post('/index.php?page=admin&section=reports', { form: { csrf_token: s.csrf, ...fields }, maxRedirects: 0 });
+  const range = { started_at: today + 'T00:00', ended_at: today + 'T00:03' };
+  expect((await post({ update_entry: '1', entry_id: String(cardOnly), ticket_id: String(support1), ...range })).status()).toBe(302);
+  expect(F.scalar('SELECT ticket_id IS NULL FROM ticket_time_entries WHERE id=' + cardOnly)).toBe('1');
+  expect((await post({ update_entry: '1', entry_id: String(supportToday), ticket_id: String(internal), ...range })).status()).toBe(302);
+  expect(Number(F.scalar('SELECT ticket_id FROM ticket_time_entries WHERE id=' + supportToday))).toBe(support1);
+  F.dbQuery('UPDATE ticket_time_entries SET is_billable=0, billable_rate=0 WHERE id=' + cardOnly);
+  expect((await post({ set_billable: '1', entry_id: String(cardOnly), is_billable: '1' })).status()).toBe(302);
+  expect(Number(F.scalar('SELECT billable_rate FROM ticket_time_entries WHERE id=' + cardOnly))).toBe(77);
+  await s.r.dispose();
+});

@@ -299,22 +299,8 @@ foreach ($organizations as $org) {
 
 // Organization time totals
 if ($time_tracking_available) {
-    $dur = sql_timer_duration_minutes('tte.');
-    $sql = "SELECT t.organization_id, SUM({$dur}) as total_minutes
-            FROM ticket_time_entries tte
-            JOIN tickets t ON tte.ticket_id = t.id
-            WHERE t.organization_id IS NOT NULL";
-    $params = [];
-    if ($range_start && $range_end) {
-        $sql .= " AND tte.started_at >= ? AND tte.started_at <= ?";
-        $params[] = $range_start;
-        $params[] = $range_end;
-    }
-    $sql .= " GROUP BY t.organization_id";
-    $rows = db_fetch_all($sql, $params);
-    foreach ($rows as $row) {
-        $org_time_totals[(int) $row['organization_id']] = (int) $row['total_minutes'];
-    }
+    // Canonical reader: effective organization of each entry (board for project work, ticket otherwise).
+    $org_time_totals = organization_time_totals($range_start && $range_end ? $range_start : null, $range_start && $range_end ? $range_end : null);
 }
 
 require_once BASE_PATH . '/includes/header.php';

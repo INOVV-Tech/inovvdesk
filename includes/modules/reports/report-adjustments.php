@@ -243,9 +243,11 @@ function report_handle_admin_post_actions(array $post, int $rounding): bool
         if ($entry_id > 0) {
             $update_data = ['is_billable' => $is_billable];
             if ($is_billable && function_exists('get_ticket_effective_billable_rate')) {
-                $entry_row = db_fetch_one("SELECT ticket_id, user_id FROM ticket_time_entries WHERE id = ?", [$entry_id]);
+                $entry_row = db_fetch_one("SELECT ticket_id, project_id, user_id FROM ticket_time_entries WHERE id = ?", [$entry_id]);
                 if ($entry_row) {
-                    $update_data['billable_rate'] = get_ticket_effective_billable_rate((int) $entry_row['ticket_id'], (int) $entry_row['user_id']);
+                    // Card-only rows take the board company's rate chain (contract v1).
+                    $update_data['billable_rate'] = time_entry_billable_rate($entry_row['ticket_id'] !== null ? (int) $entry_row['ticket_id'] : null,
+                        $entry_row['project_id'] !== null ? (int) $entry_row['project_id'] : null, (int) $entry_row['user_id']);
                 }
             }
             db_update('ticket_time_entries', $update_data, 'id = ?', [$entry_id]);
@@ -313,10 +315,16 @@ function report_handle_admin_post_actions(array $post, int $rounding): bool
             'ended_at' => $end_dt->format('Y-m-d H:i:s'),
             'duration_minutes' => max(0, (int) floor(($end_dt->getTimestamp() - $start_dt->getTimestamp()) / 60)),
         ];
+        $current_entry = db_fetch_one("SELECT ticket_id, user_id, project_card_id FROM ticket_time_entries WHERE id = ?", [$entry_id]);
+        // Project work keeps its card origin: it never moves to another ticket, and no entry moves onto an internal ticket.
+        if ($current_entry && (int) $current_entry['ticket_id'] !== $ticket_id
+            && ($current_entry['project_card_id'] !== null || ($ticket['audience'] ?? 'support') === 'project_internal')) {
+            flash(t('Project time stays on its task.'), 'error');
+            report_redirect_current('summary');
+        }
         if (!empty($ticket_title) && $ticket['title'] !== $ticket_title) {
             db_update('tickets', ['title' => $ticket_title], 'id = ?', [$ticket_id]);
         }
-        $current_entry = db_fetch_one("SELECT ticket_id, user_id FROM ticket_time_entries WHERE id = ?", [$entry_id]);
         if ($current_entry && (int) $current_entry['ticket_id'] !== $ticket_id) {
             $update_data['comment_id'] = null;
             $update_data['billable_rate'] = function_exists('get_ticket_effective_billable_rate')

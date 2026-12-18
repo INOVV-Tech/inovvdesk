@@ -188,25 +188,13 @@ function team_users_time_totals(?string $range_start, ?string $range_end): array
         return [];
     }
 
-    $dur = sql_timer_duration_minutes();
-    $sql = "SELECT tte.user_id, SUM({$dur}) as total_minutes
-            FROM ticket_time_entries tte
-            LEFT JOIN users u ON u.id = tte.user_id
-            WHERE 1=1";
+    // Canonical reader (contract v1): card-only work counts. A tenant filter narrows the users, never the rows' scope.
     $params = [];
-    $sql .= team_users_tenant_filter('users', 'u', $params);
-
-    if ($range_start && $range_end) {
-        $sql .= ' AND tte.started_at >= ? AND tte.started_at <= ?';
-        $params[] = $range_start;
-        $params[] = $range_end;
-    }
-
-    $sql .= ' GROUP BY tte.user_id';
-    $totals = [];
-    foreach (db_fetch_all($sql, $params) as $row) {
-        $totals[(int) $row['user_id']] = (int) $row['total_minutes'];
-    }
+    $tenant = team_users_tenant_filter('users', 'u', $params);
+    $filter = $tenant !== '' ? ['user_ids' => array_map('intval', array_column(db_fetch_all("SELECT u.id FROM users u WHERE 1=1$tenant", $params), 'id'))] : [];
+    $totals = time_window_minutes(current_user(), $filter, ['all' => [$range_start && $range_end ? $range_start : null,
+        $range_start && $range_end ? $range_end : null]], true)['all'];
+    unset($totals[0]);
 
     return $totals;
 }
