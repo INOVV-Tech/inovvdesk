@@ -414,6 +414,8 @@ include BASE_PATH . '/includes/components/page-header.php';
                                            onclick="event.stopPropagation();">
                                             <?php echo e($org['name']); ?>
                                         </a>
+                                        <a href="<?php echo e(url('projects', ['organization_id' => (int) $org['id']])); ?>" class="text-xs text-theme-muted hover:underline"
+                                           onclick="event.stopPropagation();"><?php echo e(t('Company overview')); ?></a>
                                         <?php if ($org['is_active']): ?>
                                             <span class="badge bg-green-100 text-green-800 text-xs"><?php echo e(t('Active')); ?></span>
                                         <?php else: ?>

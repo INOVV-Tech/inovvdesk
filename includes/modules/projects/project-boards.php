@@ -211,3 +211,43 @@ function project_board_delete(int $board_id): bool
 {
     return project_delete_object('board', $board_id);
 }
+
+/**
+ * Company overview read model over the reader's visible boards: roots with
+ * their visible teams nested, plus card and delivery counters (no hours).
+ * Management counters only for admins and the company's executives. Null
+ * when the company does not exist.
+ */
+function project_company_overview(int $organization_id, array $boards, array $user): ?array
+{
+    $organization = $organization_id > 0 ? get_organization($organization_id) : null;
+    if (!$organization) {
+        return null;
+    }
+    $boards = array_column(array_filter($boards, static fn($board) => empty($board['is_archived'])
+        && (int) ($board['organization_id'] ?? 0) === $organization_id), null, 'id');
+    $stats = project_board_stats(array_keys($boards), $user);
+    $totals = ['projects' => 0, 'teams' => 0, 'open_cards' => 0, 'done_cards' => 0, 'overdue' => 0, 'blockers' => 0];
+    $roots = [];
+    foreach ($boards as $id => $board) {
+        $board['stats'] = $stats[$id] ?? [];
+        $totals[empty($board['parent_board_id']) ? 'projects' : 'teams']++;
+        foreach (['open_cards', 'done_cards', 'overdue', 'blockers'] as $key) {
+            $totals[$key] += $board['stats'][$key] ?? 0;
+        }
+        $boards[$id] = $board;
+    }
+    uasort($boards, static fn($a, $b) => strnatcasecmp($a['name'], $b['name']) ?: $a['id'] <=> $b['id']);
+    foreach ($boards as $id => $board) {
+        if (!isset($boards[(int) ($board['parent_board_id'] ?? 0)])) {
+            $roots[$id] = $board + ['teams' => []];
+        }
+    }
+    foreach ($boards as $board) {
+        if (isset($roots[(int) ($board['parent_board_id'] ?? 0)])) {
+            $roots[(int) $board['parent_board_id']]['teams'][] = $board;
+        }
+    }
+    return ['organization' => $organization, 'roots' => array_values($roots), 'totals' => $totals,
+        'management' => project_can_view_organization_overview($organization_id, $user)];
+}

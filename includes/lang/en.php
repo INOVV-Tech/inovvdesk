@@ -27,6 +27,8 @@ return [
     'Members' => 'Members',
     'Open cards' => 'Open cards',
     'Overdue deliveries' => 'Overdue deliveries',
+    'Company overview' => 'Company overview',
+    'Counts include only cards you can access.' => 'Counts include only cards you can access.',
     'Select a person.' => 'Select a person.',
     'Create the task in another column, then complete it.' => 'Create the task in another column, then complete it.',
     'Move the tasks out of both columns first.' => 'Move the tasks out of both columns first.',

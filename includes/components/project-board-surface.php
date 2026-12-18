@@ -29,7 +29,7 @@ function project_render_board_grid(array $boards, array $organizations = [], arr
     <div data-project-grid>
     <?php foreach ($groups as $company => $company_boards): ?>
         <section data-project-company class="mb-4">
-            <h2 class="text-base font-semibold mb-2"><?= e($names[$company] ?? t('Without a company')) ?></h2>
+            <h2 class="text-base font-semibold mb-2"><?php if ($company): ?><a href="<?= e(url('projects', ['organization_id' => $company])) ?>"><?= e($names[$company] ?? t('Without a company')) ?></a><?php else: ?><?= e(t('Without a company')) ?><?php endif; ?></h2>
             <div class="projects-grid">
                 <?php foreach ($company_boards as $board) {
                     project_render_board_grid_card($board, false, $next[$board['id']] ?? null);
@@ -60,6 +60,48 @@ function project_render_board_grid(array $boards, array $organizations = [], arr
             <?php endif; ?>
         </div>
     <?php endif;
+}
+
+/** Company overview: the reader's boards of one company; the company name only when something of it is visible. */
+function project_render_company_overview(array $overview): void
+{
+    $counts = static fn(array $stats): string => t('Open cards') . ' ' . (int) ($stats['open_cards'] ?? 0) . ' · ' . t('Done') . ' ' . (int) ($stats['done_cards'] ?? 0);
+    $totals = $overview['totals'];
+    ?>
+    <div data-company-overview>
+        <?php if ($overview['management']): ?>
+        <header class="mb-4" data-overview-management data-overview-projects="<?= (int) $totals['projects'] ?>" data-overview-teams="<?= (int) $totals['teams'] ?>"
+                data-overview-open-cards="<?= (int) $totals['open_cards'] ?>" data-overview-done-cards="<?= (int) $totals['done_cards'] ?>"
+                data-overview-overdue="<?= (int) $totals['overdue'] ?>" data-overview-blockers="<?= (int) $totals['blockers'] ?>">
+            <p class="projects-overview-kicker"><?= e(t('Company overview')) ?></p>
+            <h2 class="text-base font-semibold mb-2"><?= e($overview['organization']['name']) ?></h2>
+            <p><?= e(t('Projects')) ?> <?= (int) $totals['projects'] ?> · <?= e(t('Teams')) ?> <?= (int) $totals['teams'] ?> · <?= e($counts($totals)) ?>
+                · <?= e(t('Overdue deliveries')) ?> <?= (int) $totals['overdue'] ?> · <?= e(t('Blockers')) ?> <?= (int) $totals['blockers'] ?></p>
+            <small><?= e(t('Counts include only cards you can access.')) ?></small>
+        </header>
+        <?php elseif ($overview['roots']): ?>
+        <h2 class="text-base font-semibold mb-2"><?= e($overview['organization']['name']) ?></h2>
+        <?php endif; ?>
+        <?php if (!$overview['roots']): ?>
+        <p class="projects-empty-text"><?= e(t('No projects yet')) ?></p>
+        <?php endif; ?>
+        <ul class="project-children-list">
+            <?php foreach ($overview['roots'] as $root): ?>
+            <li data-overview-board="<?= (int) $root['id'] ?>">
+                <div>
+                    <a class="project-child-link" href="<?= e(project_board_url($root)) ?>"><?= e($root['name']) ?></a>
+                    <small><?= e($counts($root['stats'])) ?></small>
+                    <?php foreach ($root['teams'] as $team): ?>
+                    <small data-overview-board="<?= (int) $team['id'] ?>"><?= e(t('Team')) ?> ·
+                        <a href="<?= e(project_board_url($team)) ?>"><?= e($team['name']) ?></a> · <?= e($counts($team['stats'])) ?></small>
+                    <?php endforeach; ?>
+                </div>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+        <a class="project-board-back" href="<?= e(url('projects')) ?>"><?= e(t('Projects')) ?></a>
+    </div>
+    <?php
 }
 
 function project_render_board_grid_card(array $board, bool $is_archived = false, ?array $next = null): void

@@ -62,3 +62,45 @@ test('final column of a pilot board offers no add-card action', async () => {
   expect(column(f.team.open)).toContain('data-project-action="card-open-create" data-project-list-id="' + f.team.open + '"');
   expect(html).not.toContain('data-project-action="card-open-create" data-project-list-id="' + f.team.done + '"');
 });
+
+test('company overview shows per-scope content; management counters only for admin or the executive', async () => {
+  const f = world();
+  const o2 = organization(f.name + ' O2');
+  const empty = organization(f.name + ' Empty');
+  root(f, ' OtherRoot', o2, { manager: [agent(f, [o2])] });
+  const exec = agent(f, [f.org]);
+  language([exec]);
+  phpAs(0, `$admin = db_fetch_one("SELECT * FROM users WHERE role='admin' ORDER BY id LIMIT 1"); echo json_encode(project_set_executive_access(${f.org}, ${exec.id}, true, $admin));`);
+  const url = id => '/index.php?page=projects&organization_id=' + id;
+  const surface = html => html.slice(html.indexOf('data-projects-surface'), html.indexOf('</section>', html.indexOf('data-projects-surface')));
+  const get = async (s, id) => (await (await s.r.get(url(id))).text());
+
+  const executive = await crew.as(exec);
+  const mine = await get(executive, f.org);
+  expect(mine).toContain('data-company-overview');
+  expect(mine).toMatch(new RegExp('data-overview-management[^>]*data-overview-projects="2"[^>]*data-overview-teams="1"[^>]*data-overview-open-cards="2"[^>]*data-overview-done-cards="1"[^>]*data-overview-overdue="1"'));
+  expect(mine).toContain('Visão da empresa');
+  for (const name of [' Root', ' Squad']) expect(mine).toContain(f.name + name);
+  expect(mine).not.toContain(f.name + ' Secret open');
+  // Another company renders exactly like an empty one: nothing of it, no header.
+  const foreign = surface(await get(executive, o2)), blank = surface(await get(executive, empty));
+  expect(foreign).toBe(blank);
+  for (const leak of ['OtherRoot', f.name + ' O2', 'data-overview-management']) expect(foreign).not.toContain(leak);
+  // Invalid ids keep the default grid.
+  for (const id of ['2147483646', 'abc', '-1']) {
+    const html = await get(executive, id);
+    expect(html).toContain('data-project-grid');
+    expect(html).not.toContain('data-company-overview');
+  }
+
+  // A root manager sees the boards of the company without management counters.
+  const manager = await crew.as(f.rootManager);
+  const scoped = await get(manager, f.org);
+  expect(scoped).toContain(f.name + ' Squad');
+  expect(scoped).not.toContain('data-overview-management');
+  // Admin gets the counters for any company; links come from the grid and the organizations page.
+  const admin = await crew.as();
+  expect(await get(admin, o2)).toContain('data-overview-management');
+  expect(await (await admin.r.get('/index.php?page=projects')).text()).toContain('page=projects&amp;organization_id=' + f.org);
+  expect(await (await admin.r.get('/index.php?page=admin&section=organizations')).text()).toContain('page=projects&amp;organization_id=' + f.org);
+});

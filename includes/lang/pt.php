@@ -27,6 +27,8 @@ return [
     'Members' => 'Membros',
     'Open cards' => 'Cartões abertos',
     'Overdue deliveries' => 'Entregas atrasadas',
+    'Company overview' => 'Visão da empresa',
+    'Counts include only cards you can access.' => 'As contagens incluem apenas os cartões que você pode acessar.',
     'Select a person.' => 'Selecione uma pessoa.',
     'Create the task in another column, then complete it.' => 'Crie a tarefa em outra coluna e depois conclua.',
     'Move the tasks out of both columns first.' => 'Primeiro mova as tarefas para fora das duas colunas.',
