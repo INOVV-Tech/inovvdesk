@@ -144,3 +144,26 @@ test('admin toggles executive access from the organizations page', async () => {
   await exec.r.post(page, { maxRedirects: 0, form: { csrf_token: exec.csrf, executive_access: '1', org_id: String(f.org), user_id: String(f.exec.id), grant: '1' } });
   expect(count(`organization_executive_access WHERE user_id=${f.exec.id}`)).toBe(0);
 });
+
+test('hierarchy expansion returns exactly the boards each profile can open', async () => {
+  const f = world();
+  grant(f.org, f.exec);
+  const all = [f.a.id, f.b.id, f.rootA.id, f.teamA.id, f.rootB.id, f.teamB.id];
+  const shape = { team: [f.teamA.id], project: [f.rootA.id, f.teamA.id], organization: [f.a.id, f.rootA.id, f.teamA.id] };
+  for (const person of [f.exec, f.lead1, f.lead2, f.front1, f.manager]) {
+    const s = await crew.as(person);
+    const open = [];
+    for (const id of all) if (await status(s, boardUrl(id)) === 200) open.push(id);
+    const expand = (level, id) => phpAs(person.id, `echo json_encode(project_hierarchy_board_ids(current_user(), '${level}', ${id}, false));`).sort();
+    expect(expand('team', f.teamA.id)).toEqual(shape.team.filter(id => open.includes(id)).sort());
+    expect(expand('project', f.rootA.id)).toEqual(shape.project.filter(id => open.includes(id)).sort());
+    expect(expand('project', f.teamA.id)).toEqual(shape.project.filter(id => open.includes(id)).sort());
+    expect(expand('organization', f.org)).toEqual(shape.organization.filter(id => open.includes(id)).sort());
+    // Another company's boards never appear unless the person can open them.
+    expect(expand('organization', f.o2)).toEqual([f.rootB.id, f.teamB.id].filter(id => open.includes(id)).sort());
+  }
+  expect(phpAs(f.exec.id, 'echo json_encode(project_hierarchy_board_ids(current_user(), "organization", ' + f.o2 + '));')).toEqual([]);
+  expect(phpAs(0, `echo json_encode(array_column(project_board_tree(${f.rootA.id}), 'id'));`).map(Number)).toEqual([f.rootA.id, f.teamA.id]);
+  expect(phpAs(0, `echo json_encode([project_board_root_id(project_board_get(${f.teamA.id})), project_board_root_id(project_board_get(${f.rootA.id}))]);`)).toEqual([f.rootA.id, f.rootA.id]);
+  expect(() => phpAs(f.exec.id, 'project_hierarchy_board_ids(current_user(), "bogus", 1);')).toThrow(/InvalidArgumentException/);
+});

@@ -200,6 +200,41 @@ function project_hierarchy_org_repair(): array
     return ['fixed' => (int) $fixed, 'conflicts' => array_map('intval', array_column($conflicts, 'id'))];
 }
 
+function project_board_root_id(array $board): int
+{
+    return (int) ($board['parent_board_id'] ?? 0) ?: (int) ($board['id'] ?? 0);
+}
+
+/** Root first, then its teams by name. Pure read; callers authorize. */
+function project_board_tree(int $root_id): array
+{
+    return db_fetch_all('SELECT * FROM project_boards WHERE id=? OR parent_board_id=? ORDER BY parent_board_id IS NOT NULL, name, id',
+        [$root_id, $root_id]);
+}
+
+/**
+ * Board ids of a team, a project (root + teams) or a company, narrowed to the
+ * boards the user can view. Expansion never grants access.
+ */
+function project_hierarchy_board_ids(array $user, string $level, int $id, bool $include_archived = true): array
+{
+    if ($level === 'team') {
+        $where = 'b.id=?';
+    } elseif ($level === 'project') {
+        $board = project_board_get($id);
+        $id = $board ? project_board_root_id($board) : 0;
+        $where = '(b.id=? OR b.parent_board_id=?)';
+    } elseif ($level === 'organization') {
+        $where = 'b.organization_id=?';
+    } else {
+        throw new InvalidArgumentException('Unknown hierarchy level.');
+    }
+    $params = array_fill(0, substr_count($where, '?'), $id);
+    $archived = $include_archived ? '' : ' AND b.is_archived=0';
+    return array_map('intval', array_column(db_fetch_all("SELECT b.id FROM project_boards b WHERE $where$archived AND "
+        . project_board_scope_sql('b', $user) . ' ORDER BY b.parent_board_id IS NOT NULL, b.name, b.id', $params), 'id'));
+}
+
 function project_workspace_people(): array
 {
     return db_fetch_all("SELECT id, CONCAT_WS(' ',first_name,last_name) AS name FROM users
