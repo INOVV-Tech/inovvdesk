@@ -19,6 +19,8 @@ $clean = [
 // customer (client reader) work-page reads, which only ever see support rows of their visible tickets.
 $allowed = [
     'includes/modules/projects/project-hierarchy-time.php' => ['time_entries_source_by_id'],
+    // M2 guards: authorization-independent existence checks (not aggregation) that must see every entry of the hierarchy.
+    'includes/modules/projects/project-workspace.php' => ['project_hierarchy_has_time', 'project_hierarchy_org_repair'],
     'includes/modules/work/time-activity-summary.php' => ['time_activity_visible_ticket_totals', 'time_activity_visible_ticket_entries'],
     'includes/modules/reports/report-query.php' => ['report_query_entry_rows'],
 ];
