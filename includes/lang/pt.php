@@ -129,6 +129,7 @@ return [
     'Organize card' => 'Organizar cartão',
     'Person' => 'Pessoa',
     'Project access changed.' => 'O acesso ao projeto mudou.',
+    'Organization cannot be assigned: this project already has recorded time. An attribution policy is required first.' => 'A empresa não pode ser atribuída: este projeto já possui tempo registrado. Uma política de atribuição é necessária antes.',
     'Project card' => 'Cartão',
     'Project lead' => 'Gestor responsável',
     'Project objective' => 'Objetivo do projeto',
