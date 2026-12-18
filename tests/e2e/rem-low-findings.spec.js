@@ -46,7 +46,7 @@ test('@r02-l2 tag-filtered report: chunked ticket id list keeps ticket rows, exc
   write(f, null, c, 40, worker, '2026-11-15');
   const run = (chunk, tags) => phpAs(f.adminId, `require_once BASE_PATH.'/includes/modules/reports/report-query.php';
     $u = current_user(); $r = report_query_time_entries(['tab'=>'summary','range_start'=>'2026-11-01 00:00:00','range_end'=>'2026-11-30 23:59:59',
-      'selected_tags'=>${JSON.stringify(tags)}], $u, true, 0, [], ${chunk});
+      'selected_agents'=>[${worker.id}],'selected_tags'=>${JSON.stringify(tags)}], $u, true, 0, [], ${chunk});
     echo json_encode(['minutes'=>$r['totals']['minutes']]);`).minutes;
   expect(run(1, [tag])).toBe(60);       // one id per chunk, merged: all ticket rows, no card-only row
   expect(run(5000, [tag])).toBe(60);
