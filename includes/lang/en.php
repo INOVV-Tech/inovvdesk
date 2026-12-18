@@ -14,7 +14,6 @@ return [
     'Selected people can work in this team. Project managers can follow its progress.' => 'Selected people can work in this team. Project managers can follow its progress.',
     'Only an active root project can have teams.' => 'Only an active root project can have teams.',
     'Projects in a hierarchy must keep the workspace enabled.' => 'Projects in a hierarchy must keep the workspace enabled.',
-    'Remove subprojects before deleting this project.' => 'Remove teams before deleting this project.',
     'Remove teams before deleting this project.' => 'Remove teams before deleting this project.',
     'Staff' => 'Staff',
     'Staff time' => 'Staff time',

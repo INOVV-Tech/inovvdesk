@@ -14,7 +14,6 @@ return [
     'Selected people can work in this team. Project managers can follow its progress.' => 'As pessoas selecionadas podem trabalhar nesta equipe. Os gestores do projeto podem acompanhar o andamento.',
     'Only an active root project can have teams.' => 'Somente um projeto raiz ativo pode ter equipes.',
     'Projects in a hierarchy must keep the workspace enabled.' => 'Projetos com equipes precisam manter o espaço de trabalho ativo.',
-    'Remove subprojects before deleting this project.' => 'Remova as equipes antes de excluir este projeto.',
     'Remove teams before deleting this project.' => 'Remova as equipes antes de excluir este projeto.',
     'Staff' => 'Colaboradores',
     'Staff time' => 'Tempo dos colaboradores',
