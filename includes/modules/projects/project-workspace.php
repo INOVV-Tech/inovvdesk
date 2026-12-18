@@ -180,10 +180,21 @@ function project_workspace_children(int $board_id, array $user): array
     return $children;
 }
 
+/** True when the root or any team has project time (card-only or ticketed, archived cards included). */
+function project_hierarchy_has_time(int $root_id): bool
+{
+    if (!column_exists('ticket_time_entries', 'project_id')) {
+        return false;
+    }
+    $boards = '(SELECT id FROM project_boards WHERE id=? OR parent_board_id=?)';
+    return (bool) db_fetch_one("SELECT 1 FROM ticket_time_entries WHERE project_id IN $boards
+        OR project_card_id IN (SELECT id FROM project_cards WHERE board_id IN $boards) LIMIT 1", [$root_id, $root_id, $root_id, $root_id]);
+}
+
 /**
  * I-ORG: a team always has its root's company. A root receives a company once
  * (NULL->X) and its teams follow in the caller's transaction; any other change
- * is a 409. The caller holds the board lock.
+ * is a 409. A root with recorded time is never assigned: past hours would silently change company (M2). The caller holds the board lock.
  */
 function project_hierarchy_set_org(array $locked, ?int $organization_id): void
 {
@@ -204,6 +215,9 @@ function project_hierarchy_set_org(array $locked, ?int $organization_id): void
     if ($organization_id === null) {
         return;
     }
+    if (project_hierarchy_has_time((int) $locked['id'])) {
+        throw new DomainException(t('Organization cannot be assigned: this project already has recorded time. An attribution policy is required first.'), 409);
+    }
     // Legacy teams with another company need a human decision (see project_hierarchy_org_repair()).
     if (db_fetch_one('SELECT 1 FROM project_boards WHERE parent_board_id=? AND organization_id IS NOT NULL AND organization_id<>? LIMIT 1',
             [$locked['id'], $organization_id])) {
@@ -218,8 +232,10 @@ function project_hierarchy_org_repair(): array
     if (!project_parent_column_exists() || !project_board_organization_column_exists()) {
         return ['fixed' => 0, 'conflicts' => []];
     }
+    // A team with recorded time keeps its NULL company and is reported as a conflict (M2).
+    $no_time = column_exists('ticket_time_entries', 'project_id') ? ' AND NOT EXISTS (SELECT 1 FROM ticket_time_entries e WHERE e.project_id=c.id)' : '';
     $fixed = db_query('UPDATE project_boards c JOIN project_boards r ON r.id=c.parent_board_id
-        SET c.organization_id=r.organization_id WHERE c.organization_id IS NULL AND r.organization_id IS NOT NULL')->rowCount();
+        SET c.organization_id=r.organization_id WHERE c.organization_id IS NULL AND r.organization_id IS NOT NULL' . $no_time)->rowCount();
     $conflicts = db_fetch_all('SELECT c.id FROM project_boards c JOIN project_boards r ON r.id=c.parent_board_id
         WHERE NOT (c.organization_id <=> r.organization_id) ORDER BY c.id');
     return ['fixed' => (int) $fixed, 'conflicts' => array_map('intval', array_column($conflicts, 'id'))];

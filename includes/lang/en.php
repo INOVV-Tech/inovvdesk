@@ -130,6 +130,7 @@ return [
     'Organize card' => 'Organize card',
     'Person' => 'Person',
     'Project access changed.' => 'Project access changed.',
+    'Organization cannot be assigned: this project already has recorded time. An attribution policy is required first.' => 'Organization cannot be assigned: this project already has recorded time. An attribution policy is required first.',
     'Project card' => 'Project card',
     'Project lead' => 'Project lead',
     'Project objective' => 'Project objective',
