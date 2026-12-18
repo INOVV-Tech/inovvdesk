@@ -13,12 +13,14 @@ $clean = [
     'pages/admin/organizations.php',
     'includes/modules/app/dashboard-compat.php',
     'includes/modules/work/time-activity-summary.php',
+    'includes/modules/reports/report-query.php',
 ];
 // Allowlist (F03 plan section 7 "Unchanged" and contract R5): id enrichment of the entry source, and the
 // customer (client reader) work-page reads, which only ever see support rows of their visible tickets.
 $allowed = [
     'includes/modules/projects/project-hierarchy-time.php' => ['time_entries_source_by_id'],
     'includes/modules/work/time-activity-summary.php' => ['time_activity_visible_ticket_totals', 'time_activity_visible_ticket_entries'],
+    'includes/modules/reports/report-query.php' => ['report_query_entry_rows'],
 ];
 $strip_functions = static function (string $source, array $names): string {
     foreach ($names as $name) {
@@ -54,6 +56,11 @@ foreach ($clean as $file) {
 $service = file_get_contents($root . '/includes/modules/projects/project-hierarchy-time.php');
 if (!str_contains($service, 'time_ledger_totals(')) {
     fwrite(STDERR, 'The hierarchy service must use time_ledger_totals.' . PHP_EOL);
+    exit(1);
+}
+// PA-F03-1: the report no longer carries its own copy of the ticket_scope rule.
+if (str_contains(file_get_contents($root . '/includes/modules/reports/report-query.php'), 'ticket_scope')) {
+    fwrite(STDERR, 'report-query.php must take ticket_scope from the reader.' . PHP_EOL);
     exit(1);
 }
 echo "F03 no direct time SQL contract OK\n";

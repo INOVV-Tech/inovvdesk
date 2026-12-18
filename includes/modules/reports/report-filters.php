@@ -46,7 +46,8 @@ function report_filter_state_from_request(array $request, bool $is_admin_user): 
     $has_filters = isset($request['time_range'])
         || isset($request['organizations'])
         || isset($request['agents'])
-        || isset($request['tags']);
+        || isset($request['tags'])
+        || isset($request['project_id']);
     $show_money = $has_filters ? (isset($request['show_money']) ? 1 : 0) : 1;
     if (!$is_admin_user) {
         $show_money = 0;
@@ -64,6 +65,7 @@ function report_filter_state_from_request(array $request, bool $is_admin_user): 
         'selected_agents' => $selected_agents,
         'selected_tags' => $selected_tags,
         'selected_tags_csv' => implode(', ', $selected_tags),
+        'selected_project' => max(0, (int) ($request['project_id'] ?? 0)),
         'show_money' => $show_money,
     ];
 }

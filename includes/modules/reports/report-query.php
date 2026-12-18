@@ -42,109 +42,43 @@ function report_query_time_entries(array $filter_state, array $current_user, boo
         return report_query_empty_result();
     }
 
-    $ticket_tags_select = $tags_supported ? ', t.tags as ticket_tags' : ', NULL as ticket_tags';
-    $ticket_custom_rate_select = (function_exists('column_exists') && column_exists('tickets', 'custom_billable_rate'))
-        ? 't.custom_billable_rate as ticket_custom_billable_rate,'
-        : 'NULL as ticket_custom_billable_rate,';
-    $user_billable_rate_select = (function_exists('column_exists') && column_exists('users', 'billable_rate'))
-        ? 'u.billable_rate as user_billable_rate,'
-        : 'NULL as user_billable_rate,';
-
-    $sql = "SELECT tte.*,
-                   t.title as ticket_title,
-                   t.organization_id,
-                   {$ticket_custom_rate_select}
-                   t.status_id as ticket_status_id,
-                   s.is_closed as ticket_is_closed,
-                   s.name as ticket_status_name,
-                   o.name as organization_name,
-                   o.billable_rate as org_billable_rate,
-                   u.first_name,
-                   u.last_name,
-                   {$user_billable_rate_select}
-                   u.cost_rate as user_cost_rate
-                   {$ticket_tags_select}
-            FROM ticket_time_entries tte
-            JOIN tickets t ON tte.ticket_id = t.id
-            LEFT JOIN statuses s ON t.status_id = s.id
-            LEFT JOIN organizations o ON t.organization_id = o.id
-            LEFT JOIN users u ON tte.user_id = u.id
-            WHERE 1=1";
-    $params = [];
-    $sql .= ' AND ' . project_time_scope_sql('tte', 't', $current_user);
-    $sql .= report_query_tenant_ticket_filter($params);
-
+    // Canonical reader (contract v1): it authorizes rows (board, front and ticket scope rules) and includes card-only work.
+    $filter = ['order' => 'desc', 'limit' => 10000, 'include_unticketed' => true];
     if (!empty($filter_state['range_start']) && !empty($filter_state['range_end'])) {
-        $sql .= " AND tte.started_at >= ? AND tte.started_at <= ?";
-        $params[] = $filter_state['range_start'];
-        $params[] = $filter_state['range_end'];
+        $filter += time_window_filter($filter_state['range_start'], $filter_state['range_end']);
     }
-
-    $selected_orgs = array_map('intval', (array) ($filter_state['selected_orgs'] ?? []));
-    $org_ids = array_values(array_filter($selected_orgs, static fn (int $id): bool => $id > 0));
-    $include_none_org = in_array(0, $selected_orgs, true);
-    if (!empty($org_ids) || $include_none_org) {
-        $conditions = [];
-        if (!empty($org_ids)) {
-            $conditions[] = "t.organization_id IN (" . implode(',', array_fill(0, count($org_ids), '?')) . ")";
-            foreach ($org_ids as $org_id) {
-                $params[] = $org_id;
-            }
-        }
-        if ($include_none_org) {
-            $conditions[] = "t.organization_id IS NULL";
-        }
-        $sql .= " AND (" . implode(' OR ', $conditions) . ")";
+    $selected_orgs = array_values(array_unique(array_filter(array_map('intval', (array) ($filter_state['selected_orgs'] ?? [])),
+        static fn (int $id): bool => $id >= 0)));
+    if ($selected_orgs) {
+        $filter['organization_ids'] = $selected_orgs; // 0 = no organization
     }
-
-    $selected_agents = array_map('intval', (array) ($filter_state['selected_agents'] ?? []));
-    $agent_ids = array_values(array_filter($selected_agents, static fn (int $id): bool => $id > 0));
-    if (!empty($agent_ids)) {
-        $sql .= " AND tte.user_id IN (" . implode(',', array_fill(0, count($agent_ids), '?')) . ")";
-        foreach ($agent_ids as $agent_id) {
-            $params[] = $agent_id;
-        }
+    $agent_ids = array_values(array_filter(array_map('intval', (array) ($filter_state['selected_agents'] ?? [])), static fn (int $id): bool => $id > 0));
+    if ($agent_ids) {
+        $filter['user_ids'] = $agent_ids;
     }
-
-    if (($current_user['role'] ?? '') !== 'admin') {
-        $user_id = (int) ($current_user['id'] ?? 0);
-        $permissions = function_exists('get_user_permissions') ? (get_user_permissions($user_id) ?? []) : [];
-        $scope = (string) ($permissions['ticket_scope'] ?? 'own');
-
-        $private_ticket = project_origin_schema_available('tickets') ? "t.audience='project_internal' OR " : '';
-        if ($scope === 'all') {
-            // Agent with 'all' scope can view time entries across all tickets
-        } elseif ($scope === 'organization') {
-            // Agent with 'organization' scope can view time entries for tickets in their allowed organizations
-            $allowed_org_ids = function_exists('get_user_organization_ids') ? get_user_organization_ids($user_id) : [];
-            if (!empty($allowed_org_ids)) {
-                $sql .= " AND ({$private_ticket}t.organization_id IN (" . implode(',', array_fill(0, count($allowed_org_ids), '?')) . "))";
-                foreach ($allowed_org_ids as $allowed_org_id) {
-                    $params[] = (int) $allowed_org_id;
-                }
-            } else {
-                $sql .= " AND ({$private_ticket}tte.user_id = ?)";
-                $params[] = $user_id;
-            }
-        } else {
-            // Default ('assigned' / 'own'): only view own logged time entries
-            $sql .= " AND ({$private_ticket}tte.user_id = ?)";
-            $params[] = $user_id;
-        }
+    $project_id = (int) ($filter_state['selected_project'] ?? 0);
+    if ($project_id > 0) {
+        $board = project_board_get($project_id);
+        $filter['project_ids'] = $board ? project_hierarchy_board_ids($current_user, empty($board['parent_board_id']) ? 'project' : 'team', $project_id) : [];
     }
-
+    // Ticket filters (tenant, tags) narrow to matching tickets, as the former JOIN did.
+    $ticket_params = [];
+    $ticket_where = report_query_tenant_ticket_filter($ticket_params);
     $selected_tags = (array) ($filter_state['selected_tags'] ?? []);
     if ($tags_supported && !empty($selected_tags)) {
         $tag_conditions = [];
         foreach ($selected_tags as $tag) {
             $tag_conditions[] = "FIND_IN_SET(?, REPLACE(IFNULL(t.tags, ''), ', ', ',')) > 0";
-            $params[] = $tag;
+            $ticket_params[] = $tag;
         }
-        $sql .= " AND (" . implode(' OR ', $tag_conditions) . ")";
+        $ticket_where .= ' AND (' . implode(' OR ', $tag_conditions) . ')';
+    }
+    if ($ticket_where !== '') {
+        $filter['ticket_ids'] = array_map('intval', array_column(db_fetch_all("SELECT t.id FROM tickets t WHERE 1=1$ticket_where", $ticket_params), 'id'));
     }
 
-    $sql .= " ORDER BY tte.started_at DESC, tte.id DESC LIMIT 10000";
-    $rows = db_fetch_all($sql, $params);
+    $ledger = time_ledger_query($current_user, $filter);
+    $rows = report_query_entry_rows($ledger, $tags_supported);
 
     $entries = [];
     foreach ($rows as $row) {
@@ -152,4 +86,60 @@ function report_query_time_entries(array $filter_state, array $current_user, boo
     }
 
     return report_group_enriched_entries($entries, $ai_user_ids);
+}
+
+/**
+ * Display and rate columns for reader rows, fetched by id (contract v1 R5 enrichment; the reader already
+ * authorized each id). The company is the entry's effective company; card-only rows carry their card title.
+ */
+function report_query_entry_rows(array $ledger, bool $tags_supported): array
+{
+    if (!$ledger) {
+        return [];
+    }
+    $ids = array_column($ledger, 'id');
+    $ticket_tags_select = $tags_supported ? ', t.tags as ticket_tags' : ', NULL as ticket_tags';
+    $ticket_custom_rate_select = (function_exists('column_exists') && column_exists('tickets', 'custom_billable_rate'))
+        ? 't.custom_billable_rate as ticket_custom_billable_rate,'
+        : 'NULL as ticket_custom_billable_rate,';
+    $user_billable_rate_select = (function_exists('column_exists') && column_exists('users', 'billable_rate'))
+        ? 'u.billable_rate as user_billable_rate,'
+        : 'NULL as user_billable_rate,';
+    $columns = array_column(db_fetch_all("SELECT tte.*,
+                   t.title as ticket_title,
+                   {$ticket_custom_rate_select}
+                   t.status_id as ticket_status_id,
+                   s.is_closed as ticket_is_closed,
+                   s.name as ticket_status_name,
+                   c.title as card_title,
+                   u.first_name,
+                   u.last_name,
+                   {$user_billable_rate_select}
+                   u.cost_rate as user_cost_rate
+                   {$ticket_tags_select}
+            FROM ticket_time_entries tte
+            LEFT JOIN tickets t ON tte.ticket_id = t.id
+            LEFT JOIN statuses s ON t.status_id = s.id
+            LEFT JOIN project_cards c ON c.id = tte.project_card_id
+            LEFT JOIN users u ON tte.user_id = u.id
+            WHERE tte.id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')', $ids), null, 'id');
+    $organization_ids = array_values(array_unique(array_filter(array_column($ledger, 'organization_id'))));
+    $organizations = $organization_ids ? array_column(db_fetch_all('SELECT id, name, billable_rate FROM organizations WHERE id IN ('
+        . implode(',', array_fill(0, count($organization_ids), '?')) . ')', $organization_ids), null, 'id') : [];
+    $rows = [];
+    foreach ($ledger as $entry) {
+        $row = $columns[$entry['id']] ?? null;
+        if ($row === null) {
+            continue;
+        }
+        $organization = $organizations[$entry['organization_id']] ?? null;
+        $row['organization_id'] = $entry['organization_id'];
+        $row['organization_name'] = $organization['name'] ?? null;
+        $row['org_billable_rate'] = $organization['billable_rate'] ?? null;
+        if ($row['ticket_id'] === null) {
+            $row['ticket_title'] = t('Unticketed project work');
+        }
+        $rows[] = $row;
+    }
+    return $rows;
 }
