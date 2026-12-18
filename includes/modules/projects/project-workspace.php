@@ -204,6 +204,10 @@ function project_hierarchy_set_org(array $locked, ?int $organization_id): void
         if ((int) ($root['organization_id'] ?? 0) !== (int) $organization_id) {
             throw new DomainException(t('Project access changed.'), 409);
         }
+        // A legacy team without company keeps it while it has recorded time (M2, R03-1).
+        if (empty($locked['organization_id']) && $organization_id !== null && project_hierarchy_has_time((int) $locked['id'])) {
+            throw new DomainException(t('Organization cannot be assigned: this project already has recorded time. An attribution policy is required first.'), 409);
+        }
         return;
     }
     if (!empty($locked['organization_id'])) {
@@ -215,6 +219,8 @@ function project_hierarchy_set_org(array $locked, ?int $organization_id): void
     if ($organization_id === null) {
         return;
     }
+    // Teams are locked too, so a concurrent time write on a team (board S lock) cannot slip past the check below (R03-6).
+    db_fetch_all('SELECT id FROM project_boards WHERE parent_board_id=? FOR UPDATE', [$locked['id']]);
     if (project_hierarchy_has_time((int) $locked['id'])) {
         throw new DomainException(t('Organization cannot be assigned: this project already has recorded time. An attribution policy is required first.'), 409);
     }

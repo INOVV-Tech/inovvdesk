@@ -89,3 +89,16 @@ test('org repair leaves a NULL team with recorded time unchanged and reports it'
   expect(out.conflicts).toContain(timed.id);
   expect(entries([timed.id])).toBe(before);
 });
+
+test('R03-1: a legacy NULL-company team with recorded time cannot be assigned the root company', async () => {
+  const f = await setup();
+  const r = root(f, ' R', f.org);
+  const t = team(f, r, ' T');
+  dbQuery(`UPDATE project_boards SET organization_id=NULL WHERE id=${t.id}`);
+  entry(f, t, card(f, t, 'C'));
+  const before = [snapshot([r.id, t.id]), entries([r.id, t.id])];
+  expect((await f.admin.form(t.id, 'settings', { objective: '', organization_id: String(f.org) })).status()).toBe(409);
+  expect((await f.admin.form(t.id, 'activate', { ...activation(f, { id: t.id, done: scalar('SELECT MIN(id) FROM project_lists WHERE board_id=' + t.id) }), organization_id: String(f.org) })).status()).toBe(409);
+  expect([snapshot([r.id, t.id]), entries([r.id, t.id])]).toEqual(before);
+  expect(org(t.id)).toBe('0');
+});
