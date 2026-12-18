@@ -2,6 +2,9 @@
 const { test, expect } = require('@playwright/test');
 const { dbQuery, php } = require('./helpers');
 const { fixture, session, enabled, insert, scalar, count, sql } = require('./project-workspace-fixtures');
+// Files run alphabetically on one shared install, and @pw001 (project-workspace-access) needs no pilot data before it.
+test.afterAll(() => dbQuery(`UPDATE project_boards SET workspace_enabled=0; DELETE FROM project_blockers; DELETE FROM project_documents;
+  UPDATE project_cards SET front_id=NULL, delivery_id=NULL; DELETE FROM project_deliveries; DELETE FROM project_fronts`));
 
 const boot = "define('BASE_PATH','/var/www/html'); require BASE_PATH.'/config.php'; require BASE_PATH.'/includes/database.php'; require BASE_PATH.'/includes/functions.php'; require BASE_PATH.'/includes/auth.php';";
 const sessions = [];

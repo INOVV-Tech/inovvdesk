@@ -6,6 +6,9 @@ const crypto = require('crypto');
 const { baseURL } = require('./env');
 const { dbQuery } = require('./helpers');
 const { fixture, session, enabled, access, associate, insert, scalar, sql } = require('./project-workspace-fixtures');
+// Files run alphabetically on one shared install, and @pw001 (project-workspace-access) needs no pilot data before it.
+test.afterAll(() => dbQuery(`UPDATE project_boards SET workspace_enabled=0; DELETE FROM project_blockers; DELETE FROM project_documents;
+  UPDATE project_cards SET front_id=NULL, delivery_id=NULL; DELETE FROM project_deliveries; DELETE FROM project_fronts`));
 
 const sessions = [];
 async function as(person) {

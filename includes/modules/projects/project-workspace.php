@@ -180,7 +180,34 @@ function project_workspace_set_final(int $board_id, int $list_id): void
     if (!project_list_belongs_to_board($list_id, $board_id)) {
         throw new InvalidArgumentException(t('Select the final column for this project.'));
     }
+    // The caller holds the board lock. On an enabled board only card movement changes completion.
+    $board = db_fetch_one('SELECT workspace_enabled FROM project_boards WHERE id=?', [$board_id]);
+    if (!empty($board['workspace_enabled'])) {
+        if (db_fetch_one('SELECT 1 FROM project_lists WHERE id=? AND is_done=1', [$list_id])) {
+            return;
+        }
+        if (db_fetch_one('SELECT 1 FROM project_cards c JOIN project_lists l ON l.id=c.list_id
+            WHERE c.board_id=? AND (l.id=? OR l.is_done=1) LIMIT 1', [$board_id, $list_id])) {
+            throw new DomainException(t('Move the tasks out of both columns first.'), 409);
+        }
+    }
     db_query('UPDATE project_lists SET is_done=(id=?) WHERE board_id=?', [$list_id, $board_id]);
+    if (!empty($board['workspace_enabled'])) {
+        return;
+    }
+    // Activation: record what the final column now means for each card, once (idempotent across pause/activate).
+    $actor = current_user();
+    $cards = db_fetch_all("SELECT c.id, c.list_id, c.front_id, (SELECT h.kind FROM project_card_history h
+        WHERE h.card_id=c.id AND h.kind IN ('completed','reopened') ORDER BY h.id DESC LIMIT 1) AS last_kind
+        FROM project_cards c WHERE c.board_id=? FOR UPDATE", [$board_id]);
+    foreach ($cards as $card) {
+        $done = (int) $card['list_id'] === $list_id;
+        if ($done === ($card['last_kind'] === 'completed') || (!$done && $card['last_kind'] === null)) {
+            continue;
+        }
+        db_insert('project_card_history', ['card_id' => $card['id'], 'actor_id' => $actor['id'], 'front_id_at_entry' => $card['front_id'],
+            'kind' => $done ? 'completed' : 'reopened', 'reason' => $done ? t('Task completed when the project workspace was activated.') : null]);
+    }
 }
 
 function project_workspace_text(array $input, string $field): string

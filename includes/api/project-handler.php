@@ -335,6 +335,8 @@ function api_project_card_save()
         api_success(['id' => $new_id, 'title' => $title]);
     } catch (InvalidArgumentException $e) {
         api_error($e->getMessage());
+    } catch (DomainException $e) {
+        api_error($e->getMessage(), $e->getCode());
     }
 }
 

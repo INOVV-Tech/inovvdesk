@@ -409,19 +409,34 @@ function project_card_create(int $board_id, int $list_id, string $title, ?string
         throw new InvalidArgumentException(project_validation_message('Card owner is required.'));
     }
 
-    $sort_order = $sort_order ?? project_card_next_sort_order($list_id);
-
-    return (int) db_insert('project_cards', [
-        'board_id' => $board_id,
-        'list_id' => $list_id,
-        'title' => $title,
-        'description' => trim((string) $description) !== '' ? trim((string) $description) : null,
-        'assignee_id' => $assignee_id,
-        'due_date' => $due_date,
-        'priority' => $priority,
-        'sort_order' => max(0, (int) $sort_order),
-        'created_by' => $created_by,
-    ]);
+    // A card never starts completed: the final column of an enabled board is reached only through movement.
+    $pdo = get_db();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        $board = db_fetch_one('SELECT * FROM project_boards WHERE id=? LOCK IN SHARE MODE', [$board_id]);
+        $list = db_fetch_one('SELECT * FROM project_lists WHERE id=? AND board_id=?', [$list_id, $board_id]);
+        if (!empty($board['workspace_enabled']) && !empty($list['is_done'])) {
+            throw new DomainException(project_validation_message('Create the task in another column, then complete it.'), 409);
+        }
+        $sort_order = $sort_order ?? project_card_next_sort_order($list_id);
+        $id = (int) db_insert('project_cards', [
+            'board_id' => $board_id,
+            'list_id' => $list_id,
+            'title' => $title,
+            'description' => trim((string) $description) !== '' ? trim((string) $description) : null,
+            'assignee_id' => $assignee_id,
+            'due_date' => $due_date,
+            'priority' => $priority,
+            'sort_order' => max(0, (int) $sort_order),
+            'created_by' => $created_by,
+        ]);
+        if ($own) $pdo->commit();
+        return $id;
+    } catch (Throwable $error) {
+        if ($own && $pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
 }
 
 function project_card_next_sort_order(int $list_id): int
