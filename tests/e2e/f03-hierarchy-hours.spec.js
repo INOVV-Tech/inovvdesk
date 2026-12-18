@@ -160,9 +160,12 @@ test('@f03-t12 dashboard, work, team users and organization totals read the cano
   expect(work.my_totals).toEqual({ today: 8, week: 8, month: 8, selected: 8 });
   expect(work.my_entries[0]).toMatchObject({ id: cardOnly, ticket_id: null, ticket_title: f.name + ' Team card', actual_minutes: 3 });
   expect(work.team).toEqual([]);
-  // Admin: staff rows and dashboard team breakdown.
+  // Admin: staff rows (the team summary lists at most 80 staff, so read the worker's row through the same helper).
+  const period = "time_activity_period_from_request(['period'=>'this_month'])";
+  expect(as(admin, `echo json_encode(time_activity_user_totals(${f.worker.id}, ${period}));`)).toEqual({ today: 8, week: 8, month: 8, selected: 8 });
   const adminWork = as(admin, "echo json_encode(time_activity_work_model(current_user(), ['period'=>'this_month']));");
-  expect(adminWork.team.find(r => r.user.id == f.worker.id).totals).toEqual({ today: 8, week: 8, month: 8, selected: 8 });
+  const listed = adminWork.team.find(r => r.user.id == f.worker.id);
+  if (listed) expect(listed.totals).toEqual({ today: 8, week: 8, month: 8, selected: 8 });
   const dash = as(admin, "require_once BASE_PATH.'/includes/dashboard-functions.php'; echo json_encode(get_dashboard_data(current_user()));");
   expect(dash.team_members_time.find(r => r.id == f.worker.id)).toMatchObject({ today_mins: 8, week_mins: 8, month_mins: 8 });
   expect(dash.team_time_today).toBeGreaterThanOrEqual(8);
