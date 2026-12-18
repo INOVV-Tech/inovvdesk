@@ -141,6 +141,39 @@ project_card_attachments     (id, card_id→project_cards CASCADE, filename, ori
   3. Restaurar o backup do update (`rollback_update(..., true)`) perde o que
      foi gravado depois do upgrade.
 
+### Estrutura, acesso e visão gerencial (F03, wave 01)
+
+- Terminologia: projeto raiz = projeto/área; projeto filho = **equipe**
+  ("Teams"/"Equipes"). O conjunto de agentes passou a se chamar
+  "Staff"/"Colaboradores". Identificadores internos (`parent_board_id`,
+  `project_action='subproject'`, `project-subprojects.php`) não mudaram.
+- Invariante I-ORG: `equipe.organization_id = raiz.organization_id`. Ativar ou
+  ajustar a empresa propaga NULL→X da raiz para as equipes; qualquer outra
+  divergência ou troca de empresa responde 409 (transferência entre empresas
+  não existe). `upgrade.php`, depois da migração F01, executa
+  `project_hierarchy_org_repair()`: alinha equipes sem empresa e lista os
+  conflitos como `WARN` para decisão manual.
+- Acesso (`project_board_access_source`): admin, membro, gestor da raiz (só
+  leitura nas equipes), acesso por empresa e **executivo autorizado**. Ver não
+  é gerenciar: escrita exige papel de gestor/colaborador no próprio quadro
+  (`project_can_manage_board`, `project_can_contribute_internal_ticket`,
+  `can_edit_ticket` para tickets internos). Frentes restritas continuam visíveis
+  só para membros da frente, gestores do mesmo quadro e admins.
+- Executivo: tabela `organization_executive_access(organization_id,user_id)`
+  (schema.sql, upgrade.php e `ensure_organization_executive_access_table()`).
+  Vale apenas para agentes ativos que ainda pertencem à empresa (concessão ∩
+  vínculo). Concedido pelo admin na página de organizações; dá leitura de
+  todos os projetos e equipes da empresa e da visão da empresa, nunca de outra.
+- Horas por hierarquia: `project_hierarchy_time_totals($user, 'team'|'project'|
+  'organization', $id, $periodo, $group_by)` lê só `time_ledger_totals`. A
+  linha de suporte da visão da empresa respeita o `ticket_scope` do leitor e a
+  empresa. Painel do quadro, "Por equipe", visão da empresa, painel, página de
+  trabalho, usuários, organizações e relatórios internos usam o leitor
+  canônico; horas card-only entram uma única vez. Teste de contrato:
+  `tests/f03-no-direct-time-sql-contract-test.php`.
+- Relatórios internos: filtro "Projeto ou equipe" (raiz inclui as equipes).
+  Ajustes de relatório não movem horas de projeto para outro ticket.
+
 ## 4. Fases
 
 ### Fase 0 — Fundação (feita)
