@@ -31,7 +31,7 @@ function report_query_tenant_ticket_filter(array &$params): string
     return '';
 }
 
-function report_query_time_entries(array $filter_state, array $current_user, bool $tags_supported, int $rounding, array $ai_user_ids = []): array
+function report_query_time_entries(array $filter_state, array $current_user, bool $tags_supported, int $rounding, array $ai_user_ids = [], int $ticket_chunk = 5000): array
 {
     if (!function_exists('ticket_time_table_exists') || !ticket_time_table_exists()) {
         return report_query_empty_result();
@@ -73,11 +73,19 @@ function report_query_time_entries(array $filter_state, array $current_user, boo
         }
         $ticket_where .= ' AND (' . implode(' OR ', $tag_conditions) . ')';
     }
-    if ($ticket_where !== '') {
-        $filter['ticket_ids'] = array_map('intval', array_column(db_fetch_all("SELECT t.id FROM tickets t WHERE 1=1$ticket_where", $ticket_params), 'id'));
+    // A ticket filter excludes card-only rows on purpose (no ticket, so no tenant or tags to match). The id list is queried
+    // in chunks so it never nears the 65535 placeholder limit; chunk results are re-merged in the reader's order and cap.
+    if ($ticket_where === '') {
+        $ledger = time_ledger_query($current_user, $filter);
+    } else {
+        $ledger = [];
+        $matching = array_map('intval', array_column(db_fetch_all("SELECT t.id FROM tickets t WHERE 1=1$ticket_where", $ticket_params), 'id'));
+        foreach ($matching ? array_chunk($matching, max(1, $ticket_chunk)) : [] as $ids) {
+            $ledger = array_merge($ledger, time_ledger_query($current_user, ['ticket_ids' => $ids] + $filter));
+        }
+        usort($ledger, static fn(array $a, array $b): int => [$b['started_at'], $b['id']] <=> [$a['started_at'], $a['id']]);
+        $ledger = array_slice($ledger, 0, $filter['limit']);
     }
-
-    $ledger = time_ledger_query($current_user, $filter);
     $rows = report_query_entry_rows($ledger, $tags_supported);
 
     $entries = [];
