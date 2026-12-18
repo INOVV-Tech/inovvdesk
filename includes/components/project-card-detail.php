@@ -71,21 +71,14 @@ function project_render_card_detail_modal(array $agents = [], ?callable $render_
                     <h4><?= e(t('Work log')) ?></h4>
                     <p><?= e(t('Total')) ?> <strong data-time-total>0</strong> min</p>
                     <ul data-time-entries></ul>
+                    <p data-time-ticket-pending hidden><?= e(t('Ticket created at completion')) ?></p>
                     <div data-time-actions>
-                        <button class="fd-button fd-button--secondary" type="button" data-work-operation="ticket"><?= e(t('Link or create ticket')) ?></button>
+                        <button class="fd-button fd-button--secondary" type="button" data-work-operation="ticket"><?= e(t('Link existing ticket')) ?></button>
                         <button class="fd-button fd-button--primary" type="button" data-work-operation="time"><?= e(t('Log time')) ?></button>
                     </div>
                     <form hidden novalidate data-project-time-form>
                         <p data-time-preview></p>
-                        <label><?= e(t('Ticket')) ?>
-                            <select class="form-select" name="ticket_mode">
-                                <option value="current"><?= e(t('Linked ticket')) ?></option>
-                                <option value="create"><?= e(t('Create internal ticket')) ?></option>
-                                <option value="existing"><?= e(t('Link existing ticket')) ?></option>
-                            </select>
-                        </label>
                         <label data-time-existing><?= e(t('Ticket ID')) ?><input class="form-input" type="number" min="1" name="ticket_id"></label>
-                        <label data-time-description><?= e(t('Description')) ?><textarea class="form-textarea" rows="3" name="description"></textarea></label>
                         <label data-time-duration><?= e(t('Work date')) ?><input class="form-input" type="date" name="worked_date" data-native-date></label>
                         <label data-time-duration><?= e(t('Minutes')) ?><input class="form-input" type="number" inputmode="decimal" step="any" name="minutes"></label>
                         <p role="alert"></p>

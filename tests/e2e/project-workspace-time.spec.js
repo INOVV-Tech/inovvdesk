@@ -26,7 +26,7 @@ async function pilot(options) {
   return f;
 }
 const day = '2026-11-24';
-const request = (f, fields={}) => ({card_id:f.cardId, operation_id:randomUUID(), ticket_mode:'create', description:'Descrição confirmada', ...fields});
+const request = (f, fields={}) => ({card_id:f.cardId, operation_id:randomUUID(), ...fields});
 const time = (f, fields={}) => request(f, {worked_date:day, minutes:25, ...fields});
 async function post(actor, action, payload, status=200) {
   const r = await actor.post('project-card-'+action, payload);
@@ -38,6 +38,8 @@ function support(f, org=f.org) {
   return insert("INSERT INTO tickets(hash,title,user_id,assignee_id,organization_id,status_id) VALUES (LEFT(REPLACE(UUID(),'-',''),16),"+
     [sql(f.name+'Support'),f.client.id,f.agent.id,org,'(SELECT MIN(id) FROM statuses)'].join(',')+')');
 }
+const linkTo = (f, ticket_id, fields={}) => request(f, {ticket_mode:'existing', ticket_id, ...fields});
+const complete = (actor, f, extra={}) => actor.post('project-card-move', {card_id:f.cardId, to_list_id:f.a.done, order:[f.cardId], justification:'', ...extra});
 function counts(f) {
   return ['tickets WHERE project_card_id=', 'project_card_ticket_links WHERE card_id=', 'ticket_time_entries WHERE project_card_id='].map(q => count(q+f.cardId));
 }
@@ -54,10 +56,9 @@ async function open(page, f, surface, mobile=false, onLoading=null) {
   return {dialog,source};
 }
 const logButton = d => d.getByRole('button',{name:/registrar tempo|log time/i});
-const linkButton = d => d.getByRole('button',{name:/vincular ou criar ticket|link or create ticket/i});
+const linkButton = d => d.getByRole('button',{name:/vincular ticket existente|link existing ticket/i});
 const confirm = d => d.getByRole('button',{name:/^confirm(ar)?$/i});
 const form = d => d.locator('[data-project-time-form]');
-const desc = d => form(d).locator('[name=description]');
 const minutes = d => form(d).locator('[name=minutes]');
 const date = d => form(d).locator('[name=worked_date]');
 const dismiss = d => form(d).getByRole('button',{name:/voltar|back/i});
@@ -65,53 +66,54 @@ for (const surface of ['work','board']) for (const mobile of [false,true]) {
   test('@pw028-previa '+surface+' '+(mobile?'celular':'desktop'), async ({page}) => {
     const f = await pilot();
     const {dialog} = await open(page,f,surface,mobile);
-    for (const button of [linkButton(dialog), logButton(dialog)]) {
+    for (const [button, linking] of [[linkButton(dialog), true], [logButton(dialog), false]]) {
       await button.click();
       for (const label of [f.name, f.name+'A', 'Back-end', f.name+'Task']) await expect(form(dialog)).toContainText(label);
       await expect(form(dialog).locator('[data-time-preview]')).toHaveText([f.name, f.name+'A', 'Back-end', f.name+'Task'].join(' · '));
-      await expect(form(dialog).locator('select[name=ticket_mode] option[value=existing]')).toHaveCount(1);
-      await expect(desc(dialog)).toHaveValue('Trabalho previsto');
-      await desc(dialog).fill('Prévia editada');
+      await expect(form(dialog).locator('[name=ticket_id]')).toBeVisible({visible: linking});
       await dismiss(dialog).click();
       await expect(button).toBeFocused();
     }
-    const early = surface === 'work', existing = mobile;
-    await (early ? linkButton(dialog) : logButton(dialog)).click();
-    const ticket = existing ? support(f) : null;
-    if (existing) {
-      await form(dialog).locator('select[name=ticket_mode]').selectOption('existing');
+    // D01/A1: time without a usable link stays on the card; linking an existing support ticket stays available.
+    const early = surface === 'work' || mobile;
+    const ticket = early ? support(f) : null;
+    await expect(dialog.locator('[data-time-ticket-pending]')).toBeVisible();
+    if (early) {
+      await linkButton(dialog).click();
       await form(dialog).locator('[name=ticket_id]').fill(String(ticket));
-    } else {
-      await desc(dialog).fill('Prévia confirmada na tela');
+      await confirm(dialog).click();
+      await expect(form(dialog)).toBeHidden();
+      expect(active(f)).toBe(ticket);
+      await expect(dialog.locator('[data-time-ticket-pending]')).toBeHidden();
+      expect(count('ticket_time_entries WHERE project_card_id='+f.cardId)).toBe(0);
     }
-    if (!early) await minutes(dialog).fill('25');
+    await logButton(dialog).click();
+    await minutes(dialog).fill('25');
     await confirm(dialog).click();
     await expect(form(dialog)).toBeHidden();
-    const linked=active(f);
-    if (existing) expect(linked).toBe(ticket);
-    else expect(scalar('SELECT description FROM tickets WHERE id='+linked)).toBe('Prévia confirmada na tela');
-    if (early) {
-      expect(count('ticket_time_entries WHERE project_card_id='+f.cardId)).toBe(0);
-      await logButton(dialog).click();
-      await expect(form(dialog).locator('select[name=ticket_mode]')).toHaveValue('current');
-      await minutes(dialog).fill('25');
-      await confirm(dialog).click();
-    }
     await expect(dialog.locator('[data-time-total]')).toHaveText('25');
-    expect(count('ticket_time_entries WHERE project_card_id='+f.cardId+' AND ticket_id='+linked)).toBe(1);
+    expect(count('ticket_time_entries WHERE project_card_id='+f.cardId+' AND ticket_id '+(early ? '='+ticket : 'IS NULL'))).toBe(1);
+    expect(count('tickets WHERE project_card_id='+f.cardId)).toBe(0);
   });
 }
 test('@pw029-nascimento origem obrigatória na primeira inserção', async () => {
   const f = await pilot();
   for (const action of ['ticket','time']) {
+    // D01: the internal ticket is born at completion (justification only, or completion with time).
     const id = action==='ticket' ? f.cardId : f.card('Outro');
+    dbQuery("UPDATE project_cards SET description='Descrição confirmada' WHERE id="+id);
     await associate(f.admin,f.a,id,f.front);
     dbQuery("INSERT INTO project_card_comments(card_id,author_id,body) VALUES ("+id+","+f.agent.id+",'Segredo')");
     dbQuery("INSERT INTO project_card_attachments(card_id,filename,original_name) VALUES ("+id+",'teste','arquivo')");
     const trigger = 'origin_'+id;
     dbQuery("CREATE TRIGGER "+trigger+" BEFORE INSERT ON tickets FOR EACH ROW SET NEW.title=IF(NEW.audience='project_internal' AND NEW.project_card_id <=> "+id+" AND NEW.project_id <=> "+f.a.id+" AND NEW.front_id_at_entry <=> "+f.front+",NEW.title,NULL)");
     let result;
-    try { result = await post(f.writer,action,time(f,{card_id:id})); }
+    try {
+      const move = {card_id:id, to_list_id:f.a.done, order:[id]};
+      const r = await f.writer.post('project-card-move', action==='ticket' ? {...move, justification:'Sem horas'} : {...move, time:time(f,{card_id:id})});
+      expect(r.status(), await r.text()).toBe(200);
+      result = await r.json();
+    }
     finally { dbQuery('DROP TRIGGER '+trigger); }
     const row = scalar('SELECT CONCAT_WS("|",audience,project_card_id,project_id,front_id_at_entry,description) FROM tickets WHERE id='+result.ticket_id);
     expect(row).toBe(['project_internal',id,f.a.id,f.front,'Descrição confirmada'].join('|'));
@@ -120,8 +122,8 @@ test('@pw029-nascimento origem obrigatória na primeira inserção', async () =>
 });
 test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async ({page}) => {
   const f = await pilot(), id = support(f);
-  const old = (await post(f.writer,'ticket',request(f))).ticket_id;
-  const choose = (ticket_id) => request(f,{ticket_mode:'existing',ticket_id});
+  const choose = (ticket_id) => linkTo(f,ticket_id);
+  const old = (await post(f.writer,'ticket',choose(support(f)))).ticket_id;
   const other = insert("INSERT INTO organizations(name) VALUES ('Outra')");
   const archived = support(f);
   dbQuery('UPDATE tickets SET is_archived=1 WHERE id='+archived);
@@ -134,9 +136,10 @@ test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async ({page}) =
   await post(f.writer,'ticket',choose(id),403);
   expect(active(f)).toBe(old);
   const g = await pilot({noCompany:true}), compatible=support(g);
-  const created = await post(g.writer,'ticket',request(g));
+  expect((await complete(g.writer,g,{justification:'Sem empresa'})).status()).toBe(200);
+  const created = {ticket_id:active(g)};
   expect(scalar('SELECT organization_id IS NULL FROM tickets WHERE id='+created.ticket_id)).toBe('1');
-  expect((await g.writer.post('project-card-ticket',request(g,{ticket_mode:'existing',ticket_id:compatible}))).status()).toBeGreaterThanOrEqual(400);
+  expect((await g.writer.post('project-card-ticket',linkTo(g,compatible))).status()).toBeGreaterThanOrEqual(400);
   expect(active(g)).toBe(created.ticket_id);
   const manager=await as(g.manager);
   await page.context().addCookies((await manager.r.storageState()).cookies);
@@ -153,7 +156,7 @@ test('@pw030-elegibilidade compatibilidade, leitura e arquivo', async ({page}) =
   await settings.getByRole('button',{name:/salvar projeto|save project/i}).click();
   await expect.poll(()=>Number(scalar('SELECT organization_id FROM project_boards WHERE id='+g.a.id))).toBe(g.org);
   expect(scalar('SELECT organization_id IS NULL FROM tickets WHERE id='+created.ticket_id)).toBe('1');
-  expect((await post(g.writer,'ticket',request(g,{ticket_mode:'existing',ticket_id:compatible}))).ticket_id).toBe(compatible);
+  expect((await post(g.writer,'ticket',linkTo(g,compatible))).ticket_id).toBe(compatible);
 });
 test('@pw031-dois-dias mesmos lançamentos em cartão e relatório', async ({page}) => {
   const f = await pilot();
@@ -169,6 +172,9 @@ test('@pw031-dois-dias mesmos lançamentos em cartão e relatório', async ({pag
   await expect(dialog.locator('[data-time-entries] li')).toHaveCount(2);
   const model = (await detail(f.writer,f.cardId)).time;
   expect(model.entries.map(x=>Number(x.id)).sort((a,b)=>a-b)).toEqual(ids);
+  // D01: pre-completion rows are card-only; the support report lists them once completion attaches the ticket
+  // (card-only rows in reports arrive with F03-T13, D04).
+  expect((await complete(f.writer,f)).status()).toBe(200);
   const boot = "define('BASE_PATH','/var/www/html'); require BASE_PATH.'/config.php'; require BASE_PATH.'/includes/database.php'; require BASE_PATH.'/includes/functions.php'; require BASE_PATH.'/includes/auth.php';";
   const report = JSON.parse(php(boot+'$_SESSION["user_id"]='+f.agent.id+'; echo json_encode(report_query_time_entries(["selected_orgs"=>['+f.org+'],"range_start"=>"'+day+' 00:00:00","range_end"=>"2026-11-25 23:59:59"],current_user(),true,1));'));
   expect(report.entries.map(x=>Number(x.id)).sort((a,b)=>a-b)).toEqual(ids);
@@ -179,7 +185,8 @@ test('@pw032-origem-cartao dois cartões no mesmo ticket de suporte', async () =
   const loose = await f.writer.post('app-log-time',{ticket_id:id,duration_minutes:5});
   expect(loose.status(),await loose.text()).toBe(200);
   for (const [card_id,value,front] of [[f.cardId,10,f.front],[second,20,0]]) {
-    const r = await post(f.writer,'time',time(f,{card_id,minutes:value,ticket_mode:'existing',ticket_id:id}));
+    await post(f.writer,'ticket',linkTo(f,id,{card_id}));
+    const r = await post(f.writer,'time',time(f,{card_id,minutes:value}));
     expect((await detail(f.writer,card_id)).time.total_minutes).toBe(value);
     expect(scalar("SELECT CONCAT_WS('|',ticket_id,project_card_id,project_id,COALESCE(front_id_at_entry,0),audience) FROM ticket_time_entries WHERE id="+r.entry_id)).toBe([id,card_id,f.a.id,front,'project_internal'].join('|'));
   }
@@ -187,14 +194,16 @@ test('@pw032-origem-cartao dois cartões no mesmo ticket de suporte', async () =
 });
 test('@pw033-idempotencia reenvio e conflito para ambos os comandos', async () => {
   const f=await pilot(), manager=await as(f.manager);
+  const linked = support(f);
   for (const action of ['ticket','time']) {
-    const payload = time(f), result=await post(f.writer,action,payload);
+    const payload = action==='ticket' ? linkTo(f,linked) : time(f), result=await post(f.writer,action,payload);
     expect(await post(f.writer,action,payload)).toEqual(result);
     await post(f.writer,action,{...payload,description:'Outro trabalho'},409);
-    const own=await post(manager,action,payload);
+    // The manager cannot see this support ticket, so linking it is refused; own time stays independent.
+    const own=await post(manager,action,payload,action==='ticket'?403:200);
     if (action==='time') expect(own.entry_id).not.toBe(result.entry_id);
   }
-  expect(counts(f)).toEqual([1,1,2]);
+  expect(counts(f)).toEqual([0,1,2]);
 });
 test('@pw033-idempotencia a resposta se perde depois do commit e a tela recupera o mesmo lançamento', async ({page}) => {
   const f=await pilot(), {dialog}=await open(page,f,'work');
@@ -209,12 +218,12 @@ test('@pw033-idempotencia a resposta se perde depois do commit e a tela recupera
   await minutes(dialog).fill('25');
   await confirm(dialog).click();
   await expect(form(dialog).getByRole('alert')).toHaveText(/.+/);
-  expect(counts(f)).toEqual([1,1,1]);
+  expect(counts(f)).toEqual([0,0,1]);
   const reply=page.waitForResponse(r=>r.url().includes('action=project-card-time'));
   await confirm(dialog).click();
   expect(await (await reply).json()).toEqual(persisted);
   await expect(dialog.locator('[data-time-total]')).toHaveText('25');
-  expect(counts(f)).toEqual([1,1,1]);
+  expect(counts(f)).toEqual([0,0,1]);
 });
 test('@pw034-concorrencia duas sessões bloqueadas sobre o mesmo cartão', async () => {
   const f=await pilot(), manager=await as(f.manager);
@@ -233,13 +242,12 @@ test('@pw034-concorrencia duas sessões bloqueadas sobre o mesmo cartão', async
     await gate.catch(()=>{});
   }
   for (const r of await writes) expect(r.status(),await r.text()).toBe(200);
-  expect(counts(f)).toEqual([1,1,2]);
+  expect(counts(f)).toEqual([0,0,2]);
   expect(lines(dbQuery('SELECT user_id FROM ticket_time_entries WHERE project_card_id='+f.cardId+' ORDER BY user_id')).map(Number)).toEqual([f.agent.id,f.manager.id].sort((a,b)=>a-b));
 });
 test('@pw035-rollback erro após criar ticket preserva formulário e retry',async ({page})=>{
   const f=await pilot(), {dialog}=await open(page,f,'work');
   await logButton(dialog).click();
-  await desc(dialog).fill('Mantida');
   await minutes(dialog).fill('25');
   await date(dialog).fill(day);
   dbQuery("CREATE TRIGGER fail_entry BEFORE INSERT ON ticket_time_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='failure after ticket'");
@@ -248,12 +256,11 @@ test('@pw035-rollback erro após criar ticket preserva formulário e retry',asyn
     await expect(form(dialog).getByRole('alert')).toHaveText(/.+/);
     expect(counts(f)).toEqual([0,0,0]);
     await expect(date(dialog)).toHaveValue(day);
-    await expect(desc(dialog)).toHaveValue('Mantida');
     await expect(minutes(dialog)).toHaveValue('25');
   } finally { dbQuery('DROP TRIGGER fail_entry'); }
   await confirm(dialog).click();
   await expect(dialog.locator('[data-time-total]')).toContainText('25');
-  expect(counts(f)).toEqual([1,1,1]);
+  expect(counts(f)).toEqual([0,0,1]);
 });
 test('@pw036-duracao inteiros positivos na tela e no serviço',async ({page})=>{
   const f=await pilot(), {dialog}=await open(page,f,'board');
@@ -280,7 +287,7 @@ test('@pw037-sem-financas navegadores e API sem valores financeiros',async ({pag
   const financials=scalar('SELECT CONCAT_WS("|",billable_rate,ROUND(duration_minutes*billable_rate/60,2),ROUND(duration_minutes*cost_rate/60,2),ROUND(duration_minutes*(billable_rate-cost_rate)/60,2)) FROM ticket_time_entries WHERE id='+r.entry_id).split('|');
   expect(financials.map(Number)).toEqual([9467.21,3944.67,3076.83,867.84]);
   const forbidden= /"(?:billable_rate|cost_rate|billable_amount|cost_amount|profit|price|margin|cost|rate)"\s*:|7[., ]?384[.,]39|9[., ]?467[.,]21|3[., ]?944[.,]67|3[., ]?076[.,](?:83|829)|867[.,]84/i;
-  const linked=await post(f.writer,'ticket',request(f));
+  const linked=await post(f.writer,'ticket',linkTo(f,support(f)));
   for (const value of [linked,r,await detail(f.writer,f.cardId)]) expect(JSON.stringify(value)).not.toMatch(forbidden);
   for (const surface of ['work','board']) {
     const {dialog}=await open(page,f,surface);
@@ -293,7 +300,8 @@ test('@pw038-silencio-cliente histórico e avisos preservados',async ()=>{
   await f.writer.post('app-log-time',{ticket_id:id,duration_minutes:5});
   const history=async()=> (await customer.r.get('/index.php?page=ticket&id='+id)).text();
   const before=count('notifications WHERE user_id='+f.client.id+' AND ticket_id='+id);
-  await post(f.writer,'time',time(f,{ticket_mode:'existing',ticket_id:id}));
+  await post(f.writer,'ticket',linkTo(f,id));
+  await post(f.writer,'time',time(f));
   const html=await history();
   expect(html).toMatch(/>\s*5 min\s*<\/span>/);
   expect(html).not.toMatch(/>\s*(25|30) min\s*</);
@@ -308,13 +316,17 @@ test('@pw039-transferencia frente de origem e destino após arquivar e pausar',a
   dbQuery("INSERT INTO project_board_members(board_id,user_id,project_role) VALUES ("+f.a.id+","+other.id+",'contributor')");
   const destination=insert("INSERT INTO project_fronts(board_id,name,visibility) VALUES ("+f.a.id+",'Implantação','restricted')");
   await access(f.admin,f.a,destination,other,true);
-  const writer=await as(other), old=(await post(f.writer,'time',time(f))).ticket_id;
+  const writer=await as(other);
+  expect((await post(f.writer,'time',time(f))).ticket_id).toBeNull();
+  expect((await complete(f.writer,f)).status()).toBe(200);
+  const old=active(f);
+  expect((await f.writer.post('project-card-move',{card_id:f.cardId,to_list_id:f.a.open,order:[f.cardId]})).status()).toBe(200);
   expect((await associate(f.admin,f.a,f.cardId,destination)).status()).toBe(303);
   expect(counts(f)).toEqual([1,1,1]);
-  const next=(await post(writer,'time',time(f,{ticket_mode:'current'}))).ticket_id;
-  expect(next).not.toBe(old);
-  expect((await post(writer,'time',time(f,{ticket_mode:'current'}))).ticket_id).toBe(next);
-  expect(counts(f)).toEqual([2,2,3]);
+  expect((await post(writer,'time',time(f,{ticket_mode:'current'}))).ticket_id).toBeNull();
+  expect((await post(writer,'time',time(f,{ticket_mode:'current'}))).ticket_id).toBeNull();
+  expect(active(f)).toBe(old);
+  expect(counts(f)).toEqual([1,1,3]);
   // A replay of a previously visible aggregate must also respect revocation of any contributing front.
   await access(f.admin,f.a,destination,f.agent,true);
   const replay=time(f,{ticket_mode:'current',minutes:1});
@@ -325,8 +337,8 @@ test('@pw039-transferencia frente de origem e destino após arquivar e pausar',a
   await access(f.admin,f.a,f.front,f.agent,true);
   await access(f.admin,f.a,destination,f.agent,false);
   const audience=async()=>{
-    for (const [s,visible,hidden] of [[writer,next,old],[f.writer,old,next]]) {
-      for (const [id,allowed] of [[visible,true],[hidden,false]]) {
+    for (const [s,allowed] of [[writer,false],[f.writer,true]]) {
+      for (const id of [old]) {
         const r=await s.r.get('/index.php?page=ticket&id='+id,{maxRedirects:0});
         if(allowed) expect(await r.text()).toContain(f.name+'Task');
         else expect(await r.text()).not.toContain(f.name+'Task');
@@ -339,14 +351,15 @@ test('@pw039-transferencia frente de origem e destino após arquivar e pausar',a
   dbQuery('UPDATE project_boards SET workspace_enabled=0 WHERE id='+f.a.id);
   await audience();
   await post(writer,'time',time(f),403);
-  expect(counts(f)).toEqual([2,2,4]);
+  expect(counts(f)).toEqual([1,1,4]);
 });
 for (const [action,tag] of [['ticket','@pw040-respostas-ticket'],['time','@pw041-respostas-tempo']]) {
   test(tag,async ()=>{
     const f=await pilot(), viewer=await as(f.viewer);
-    const payload=time(f,{user_id:f.viewer.id});
+    const payload=action==='ticket' ? linkTo(f,support(f),{user_id:f.viewer.id}) : time(f,{user_id:f.viewer.id});
     const result=await post(f.writer,action,payload);
-    expect(result.ticket_id).toBeGreaterThan(0);
+    if (action==='ticket') expect(result.ticket_id).toBeGreaterThan(0);
+    else expect(result.ticket_id).toBeNull();
     if (action==='time') {
       expect(result.total_minutes).toBe(25);
       expect(scalar('SELECT user_id FROM ticket_time_entries WHERE id='+result.entry_id)).toBe(String(f.agent.id));

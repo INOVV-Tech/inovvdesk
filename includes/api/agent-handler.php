@@ -722,17 +722,7 @@ function api_agent_log_time()
         $data['billable_rate'] = (float) $input['billable_rate'];
     }
 
-    if (function_exists('add_manual_time_entry')) {
-        $entry_id = add_manual_time_entry($ticket_id, $user['id'], $data);
-    } else {
-        // Fallback direct insert
-        $entry_id = db_insert('ticket_time_entries', array_merge($data, [
-            'ticket_id' => $ticket_id,
-            'user_id' => $user['id'],
-            'is_manual' => ($source === 'timer') ? 0 : 1,
-            'created_at' => $now,
-        ]));
-    }
+    $entry_id = add_manual_time_entry($ticket_id, $user['id'], $data);
 
     if (!$entry_id) {
         api_error('Failed to log time entry', 500);

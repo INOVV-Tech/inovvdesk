@@ -90,6 +90,7 @@ test('@pw003-papeis gestão local e administração global', async () => {
 
 test('@pw004-matriz leitura, execução e gestão nas escritas reais', async () => {
   const f=fixture(), admin=await as(); await enabled(f,admin);
+  const spare=insert(`INSERT INTO project_lists (board_id,name) VALUES (${f.a.id},'Reserva')`);
   for (const [person,execute,manage] of [[f.viewer,false,false],[f.agent,true,false],[f.manager,true,true]]) {
     const actor=await as(person), id=f.card('Original');
     expect((await actor.detail(id)).status()).toBe(200);
@@ -128,10 +129,15 @@ test('@pw004-matriz leitura, execução e gestão nas escritas reais', async () 
     for (const [action,data] of [
       ['front',{name:label,visibility:'shared'}],['delivery',{name:label,due_date:'2027-01-03',owner_id:String(f.manager.id)}],
       ['document',{title:label,url:'https://example.test/doc'}],['role',{user_id:String(newMember.id),role:'viewer'}],
-      ['settings',{objective:label}],['final-list',{final_list_id:String(f.a.open)}]
+      ['settings',{objective:label}],['final-list',{final_list_id:String(spare)}]
     ]) expect((await actor.form(f.a.id,action,data)).status(),action).toBe(manage?303:403);
-    expect(state('project_lists','is_done',f.a.open)).toBe(manage?'1':'0');
+    expect(state('project_lists','is_done',spare)).toBe(manage?'1':'0');
     expect(state('project_lists','is_done',f.a.done)).toBe(manage?'0':'1');
+    if (manage) {
+      // F01 D05/E4: a final-column switch is refused while either column holds cards, and changes nothing.
+      expect((await actor.form(f.a.id,'final-list',{final_list_id:String(f.a.open)})).status()).toBe(409);
+      expect([state('project_lists','is_done',f.a.open),state('project_lists','is_done',spare)]).toEqual(['0','1']);
+    }
     expect(count("project_board_members WHERE project_role='viewer' AND board_id="+f.a.id+' AND user_id='+newMember.id)).toBe(manage?1:0);
     expect(count('project_boards WHERE id='+f.a.id+' AND objective='+sql(label))).toBe(manage?1:0);
     for(const table of ['project_fronts','project_deliveries','project_documents']) {

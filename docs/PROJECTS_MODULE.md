@@ -94,6 +94,53 @@ project_card_attachments     (id, card_id→project_cards CASCADE, filename, ori
   `SHOW TABLES LIKE`) + DDL no `includes/schema.sql` (padrão `CREATE TABLE IF
   NOT EXISTS`).
 
+### Horas do projeto (ledger de tempo, wave 01)
+
+- `ticket_time_entries.ticket_id` é `NULL` apenas para horas de cartão lançadas
+  antes da conclusão (linha "card-only", origem `project_internal`). Na
+  conclusão, a mesma linha recebe o ticket por `UPDATE`; o `id` nunca muda.
+- Invariante de origem `chk_tte_origin`: suporte = `audience='support'`, sem
+  cartão e com ticket; projeto = `audience='project_internal'` com cartão e
+  projeto. `fk_tte_project_card` (RESTRICT) protege o cartão de origem.
+  `idx_time_project_started (project_id, started_at)` atende os relatórios.
+- Migração: `project_time_origin_migrate()` em `workspace-migration.php`,
+  chamada por `upgrade.php` e, de forma preguiçosa, por
+  `ensure_project_workspace_schema()` (marcador: `ticket_id` anulável). Só
+  expande o schema, não altera linhas existentes e é idempotente. Em MySQL
+  anterior a 8.0.16 o CHECK não é aplicado pelo banco: o upgrade mostra `WARN`
+  e a integridade fica com o gravador único e `time_entry_origin_violations()`.
+  Linhas com cartão inexistente impedem a FK: o upgrade mostra `WARN` com a
+  contagem e tenta de novo na próxima execução, sem apagar dados.
+- Contrato canônico (v1, `includes/time-ledger-functions.php`):
+  - Gravação: `time_entry_write($actor, $ticket_id, $user_id, $data, $origin)` é o
+    único INSERT. Origem nula deriva do ticket (ticket interno → cartão de
+    origem); origem de cartão exige ticket interno do mesmo cartão, ticket de
+    suporte vinculado ao cartão, ou nenhum ticket (linha card-only). Sem origem
+    válida: `TimeOriginRequired` (409). Chaves de `$data` fora da lista e
+    chaves de origem são recusadas.
+  - Leitura: `time_ledger_query($reader, $filter)` e
+    `time_ledger_totals($reader, $filter, $group_by)`. A autorização é sempre
+    aplicada (`project_time_scope_sql` + `project_time_ticket_scope_sql`, a
+    única regra de `ticket_scope`). Leitor nulo ou cliente vê só suporte e
+    precisa de `ticket_ids` ou `organization_ids`. Lista vazia devolve vazio.
+    Duração = `sql_timer_duration_minutes('e.')`; organização efetiva = empresa
+    do projeto para horas de projeto, do ticket para suporte. Cada linha conta
+    uma vez em qualquer agrupamento.
+  - Integridade: `time_entry_origin_violations()` (V1..V5 devem ser 0).
+- Execute `upgrade.php` antes de usar o piloto em bases grandes: a alteração
+  de `ticket_id` reconstrói a tabela.
+- Rollback:
+  1. Preferido: voltar só o código. O schema antigo continua compatível; o
+     código anterior ignora linhas card-only (joins com `tickets`).
+  2. Schema: só quando `SELECT COUNT(*) FROM ticket_time_entries WHERE
+     ticket_id IS NULL` for 0; caso contrário, interrompa e decida manualmente.
+     Remova `fk_tte_project_card`, `chk_tte_origin` (não existe em MySQL 5.7)
+     e a FK de `ticket_id` (nome em `information_schema.KEY_COLUMN_USAGE`);
+     execute `ALTER TABLE ticket_time_entries MODIFY ticket_id INT NOT NULL`;
+     recrie a FK de `ticket_id` com `ON DELETE CASCADE`.
+  3. Restaurar o backup do update (`rollback_update(..., true)`) perde o que
+     foi gravado depois do upgrade.
+
 ## 4. Fases
 
 ### Fase 0 — Fundação (feita)
@@ -266,7 +313,8 @@ Verificação: `npm run lint:php`, `sh ./bin/run-php.sh tests/project-*.php`,
 ## 7. Decisões de produto
 
 - **Piloto aprovado em 01/12/2026.** Concluir uma tarefa sem horas exige um lançamento próprio ou uma justificativa curta. Tickets criados pelo cartão para apontamento têm audiência interna limitada a quem tem acesso ao projeto e à frente de origem.
-- **Horas e privacidade do piloto, confirmadas em 01/12/2026.** Cada lançamento pertence à frente em que foi feito e permanece interno, inclusive em ticket que o cliente acompanha. Ao transferir a tarefa para outra frente com equipe diferente, o ticket interno anterior mantém sua audiência e o próximo lançamento usa um novo ticket. Excluir as únicas horas de uma tarefa já concluída mantém a conclusão e registra a exclusão no histórico.
+- **Horas e privacidade do piloto, confirmadas em 01/12/2026.** Cada lançamento pertence à frente em que foi feito e permanece interno, inclusive em ticket que o cliente acompanha. Excluir as únicas horas de uma tarefa já concluída mantém a conclusão e registra a exclusão no histórico.
+- **Ciclo cartão → ticket (wave 01, D01 com correções UC-1..UC-8, 18/12/2026).** Substitui a regra anterior de "novo ticket ao trocar de frente". Horas lançadas antes da conclusão ficam só no cartão (`ticket_id` nulo) e não criam ticket; as ações `ticket`/`time` do cartão não criam mais tickets internos (vincular ticket de suporte existente continua). Toda conclusão válida, inclusive só com justificativa, cria ou reutiliza exatamente um ticket: o vínculo ativo (suporte ou interno, de qualquer frente, arquivado ou não, sem mudar o status) ou um novo ticket interno atribuído a quem concluiu. Todas as horas só do cartão, de todas as frentes, passam para esse ticket por `UPDATE` no próprio lançamento (mesmo id e valores); nenhuma hora é fabricada. Reabrir e concluir de novo reutiliza o ticket. Ticket de suporte de outra empresa ou sem permissão de edição recusa a conclusão sem gravar nada. A associação nunca amplia a visibilidade: leitores por ticket aplicam o filtro de frente por lançamento. Criar tarefa direto na coluna final de um quadro ativo é recusado, e a coluna final só muda com as duas colunas vazias.
 - **Decisão anterior sobre cartões e tickets.** As fases 0 a 2 foram construídas com domínios independentes. A decisão de 01/12/2026 introduz o vínculo para apontar horas no piloto e preserva a autonomia da tarefa no quadro.
 - Prioridades do card: chaves `low|medium|high|urgent` como convenção própria,
   renderizadas só com classes `project-priority-inline--*`.

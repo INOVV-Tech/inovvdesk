@@ -261,22 +261,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('ticket', ['id' => $ticket_id]);
         }
 
-        $timer_insert = [
-            'ticket_id' => $ticket_id,
-            'user_id' => $user['id'],
-            'started_at' => date('Y-m-d H:i:s'),
-            'ended_at' => null,
-            'duration_minutes' => 0,
-            'is_billable' => 1,
-            'billable_rate' => $ticket_effective_billable_rate ?? $org_billable_rate,
-            'cost_rate' => $user_cost_rate,
-            'is_manual' => 0,
-            'created_at' => date('Y-m-d H:i:s')
-        ];
-        if (function_exists('time_entry_source_column_exists') && time_entry_source_column_exists()) {
-            $timer_insert['source'] = 'timer';
+        try {
+            time_entry_write($user, $ticket_id, (int) $user['id'], [
+                'started_at' => date('Y-m-d H:i:s'),
+                'ended_at' => null,
+                'duration_minutes' => 0,
+                'is_billable' => 1,
+                'billable_rate' => $ticket_effective_billable_rate ?? $org_billable_rate,
+                'cost_rate' => $user_cost_rate,
+                'source' => 'timer',
+            ]);
+        } catch (DomainException $e) {
+            flash($e->getMessage(), 'error');
+            redirect('ticket', ['id' => $ticket_id]);
         }
-        db_insert('ticket_time_entries', $timer_insert);
         log_activity($ticket_id, $user['id'], 'time_started', 'Timer started');
         flash(t('Timer started.'), 'success');
         redirect('ticket', ['id' => $ticket_id]);
@@ -575,27 +573,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($manual_requested && !($stop_timer && $active_timer) && $manual_start_dt && $manual_end_dt) {
-                $manual_insert = [
-                    'ticket_id' => $ticket_id,
-                    'user_id' => $manual_time_user_id,
-                    'comment_id' => $comment_id,
-                    'started_at' => $manual_start_dt->format('Y-m-d H:i:s'),
-                    'ended_at' => $manual_end_dt->format('Y-m-d H:i:s'),
-                    'duration_minutes' => $manual_duration,
-                    'is_billable' => 1,
-                    'billable_rate' => function_exists('get_ticket_effective_billable_rate')
-                        ? get_ticket_effective_billable_rate($ticket_id, $manual_time_user_id)
-                        : ($ticket_effective_billable_rate ?? $org_billable_rate),
-                    'cost_rate' => (float) ($manual_time_user['cost_rate'] ?? 0),
-                    'is_manual' => 1,
-                    'created_at' => date('Y-m-d H:i:s')
-                ];
-                if (function_exists('time_entry_source_column_exists') && time_entry_source_column_exists()) {
-                    $manual_insert['source'] = 'manual';
+                $manual_credit = ['user_id' => $manual_time_user_id]; // The selected participant receives the hours.
+                try {
+                    time_entry_write($user, $ticket_id, (int) $manual_credit['user_id'], [
+                        'comment_id' => $comment_id,
+                        'started_at' => $manual_start_dt->format('Y-m-d H:i:s'),
+                        'ended_at' => $manual_end_dt->format('Y-m-d H:i:s'),
+                        'duration_minutes' => $manual_duration,
+                        'is_billable' => 1,
+                        'billable_rate' => function_exists('get_ticket_effective_billable_rate')
+                            ? get_ticket_effective_billable_rate($ticket_id, $manual_time_user_id)
+                            : ($ticket_effective_billable_rate ?? $org_billable_rate),
+                        'cost_rate' => (float) ($manual_time_user['cost_rate'] ?? 0),
+                        'source' => 'manual',
+                    ]);
+                    $credited_name = trim((string) (($manual_time_user['first_name'] ?? '') . ' ' . ($manual_time_user['last_name'] ?? '')));
+                    log_activity($ticket_id, $user['id'], 'time_manual', "Manual time added for {$credited_name} ({$manual_duration} min)");
+                } catch (DomainException $e) {
+                    flash($e->getMessage(), 'error'); // The comment is kept; only the time entry is refused.
                 }
-                db_insert('ticket_time_entries', $manual_insert);
-                $credited_name = trim((string) (($manual_time_user['first_name'] ?? '') . ' ' . ($manual_time_user['last_name'] ?? '')));
-                log_activity($ticket_id, $user['id'], 'time_manual', "Manual time added for {$credited_name} ({$manual_duration} min)");
             }
         }
 

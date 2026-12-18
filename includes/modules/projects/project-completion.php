@@ -34,7 +34,8 @@ function project_movement_locks(int $card_id, bool $exclusive_board): array
     return [$board,$card];
 }
 
-function project_apply_movement(array $board, array $card, array $actor, array $move, bool $with_time = false): void
+/** Returns the completion ticket when the card enters the final column, else null. */
+function project_apply_movement(array $board, array $card, array $actor, array $move, bool $with_time = false): ?int
 {
     if ($move['order'] && !in_array((int)$card['id'], $move['order'], true)) {
         throw new DomainException(t('Invalid move'),400);
@@ -59,10 +60,13 @@ function project_apply_movement(array $board, array $card, array $actor, array $
             WHERE project_card_id=? AND audience='project_internal' AND duration_minutes>0 LIMIT 1", [$card['id']])) {
             throw new ProjectCompletionRequired(t('Log time or enter a reason to complete this task.'),409);
         }
+        $ticket_id = $entering ? project_card_completion_ticket($card, $board, $actor) : null;
+        if ($ticket_id !== null) project_card_associate_entries((int)$card['id'], $ticket_id);
         db_insert('project_card_history', ['card_id'=>$card['id'],'actor_id'=>$actor['id'],'front_id_at_entry'=>$card['front_id'],
-            'kind'=>$entering ? 'completed' : 'reopened', 'reason'=>$reason === '' ? null : $reason]);
+            'kind'=>$entering ? 'completed' : 'reopened', 'reason'=>$reason === '' ? null : $reason, 'ticket_id'=>$ticket_id]);
     }
     if (!project_card_move($card['id'], $dest['id'], $move['order'])) throw new DomainException(t('Invalid move'),400);
+    return $ticket_id ?? null;
 }
 
 function project_confirm_movement(array $input, array $actor): array
@@ -80,9 +84,9 @@ function project_confirm_movement(array $input, array $actor): array
         if ($board['is_archived'] || $card['is_archived'] || !in_array(project_workspace_role($board,$actor),['contributor','manager'],true)) {
             throw new DomainException(t('Access denied.'),403);
         }
-        project_apply_movement($board,$card,$actor,$move);
+        $ticket_id = project_apply_movement($board,$card,$actor,$move);
         $pdo->commit();
-        return ['list_id'=>$move['to_list_id']];
+        return ['list_id'=>$move['to_list_id']] + ($ticket_id === null ? [] : ['ticket_id'=>$ticket_id]);
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
@@ -93,7 +97,7 @@ function project_can_correct_time(array $entry, array $board, ?array $actor): bo
 {
     return $actor && can_view_time($actor) && ($actor['role'] === 'admin' || (int)$actor['id'] === (int)$entry['user_id'])
         && project_can_read_front($board,(int)$entry['front_id_at_entry'],$actor)
-        && can_see_ticket(get_ticket($entry['ticket_id']),$actor);
+        && ($entry['ticket_id'] === null || can_see_ticket(get_ticket($entry['ticket_id']),$actor));
 }
 
 function project_card_history(int $card_id, array $actor): array
@@ -106,11 +110,13 @@ function project_card_history(int $card_id, array $actor): array
 
 function project_period_hours(int $board_id, array $reader, string $start, string $end): array
 {
-    $scope = project_time_scope_sql('e','t',$reader);
-    return db_fetch_all("SELECT e.front_id_at_entry,f.name,SUM(e.duration_minutes) AS minutes
-        FROM ticket_time_entries e JOIN tickets t ON t.id=e.ticket_id LEFT JOIN project_fronts f ON f.id=e.front_id_at_entry
-        WHERE e.project_id=? AND e.audience='project_internal' AND e.started_at>=? AND e.started_at<DATE_ADD(?,INTERVAL 1 DAY)
-        AND $scope GROUP BY e.front_id_at_entry,f.name ORDER BY f.name,e.front_id_at_entry",[$board_id,$start,$end]);
+    $rows = time_ledger_totals($reader, ['project_ids'=>[$board_id],'audience'=>'project_internal','from'=>$start,'to'=>$end], ['front']);
+    $names = array_column(db_fetch_all('SELECT id,name FROM project_fronts WHERE board_id=?', [$board_id]), 'name', 'id');
+    $hours = array_map(static fn($row) => ['front_id_at_entry'=>$row['front_id_at_entry'],
+        'name'=>$names[$row['front_id_at_entry']] ?? null, 'minutes'=>$row['minutes']], $rows);
+    usort($hours, static fn($a, $b) => [$a['name'] !== null, $a['name'], $a['front_id_at_entry']]
+        <=> [$b['name'] !== null, $b['name'], $b['front_id_at_entry']]);
+    return $hours;
 }
 
 /** Serialize parent deletion with time confirmations, card moves, and historical corrections. */
@@ -131,7 +137,7 @@ function project_delete_object(string $kind, int $id): bool
             throw new DomainException(t('Recorded work protects this history.'),409);
         }
         if ($kind === 'board' && db_fetch_one('SELECT id FROM project_boards WHERE parent_board_id=? LIMIT 1', [$id])) {
-            throw new DomainException(t('Remove subprojects before deleting this project.'), 409);
+            throw new DomainException(t('Remove teams before deleting this project.'), 409);
         }
         if ($kind === 'board') db_delete('project_cards','board_id=?',[$id]);
         $deleted = $board && db_delete($table,'id=?',[$id]);

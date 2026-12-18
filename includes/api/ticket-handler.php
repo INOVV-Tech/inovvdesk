@@ -207,18 +207,13 @@ function api_start_timer() {
     $user_cost_rate = (float)($user['cost_rate'] ?? 0);
 
     // Start the timer
-    $entry_id = db_insert('ticket_time_entries', [
-        'ticket_id' => $ticket_id,
-        'user_id' => $user['id'],
-        'started_at' => date('Y-m-d H:i:s'),
-        'ended_at' => null,
-        'duration_minutes' => 0,
-        'is_billable' => 1,
-        'billable_rate' => $ticket_billable_rate,
-        'cost_rate' => $user_cost_rate,
-        'is_manual' => 0,
-        'created_at' => date('Y-m-d H:i:s')
-    ]);
+    try {
+        $entry_id = time_entry_write($user, $ticket_id, (int) $user['id'], ['started_at' => date('Y-m-d H:i:s'), 'ended_at' => null,
+            'duration_minutes' => 0, 'is_billable' => 1, 'billable_rate' => $ticket_billable_rate,
+            'cost_rate' => $user_cost_rate, 'source' => 'timer']);
+    } catch (DomainException $e) {
+        api_error($e->getMessage(), $e->getCode() ?: 400);
+    }
 
     log_activity($ticket_id, $user['id'], 'time_started', 'Timer started');
 
@@ -271,18 +266,13 @@ function api_quick_start() {
         ? get_ticket_effective_billable_rate($ticket, (int) $user['id'])
         : 0.0;
 
-    db_insert('ticket_time_entries', [
-        'ticket_id' => $ticket_id,
-        'user_id' => $user['id'],
-        'started_at' => date('Y-m-d H:i:s'),
-        'ended_at' => null,
-        'duration_minutes' => 0,
-        'is_billable' => 1,
-        'billable_rate' => $ticket_billable_rate,
-        'cost_rate' => $user_cost_rate,
-        'is_manual' => 0,
-        'created_at' => date('Y-m-d H:i:s')
-    ]);
+    try {
+        time_entry_write($user, $ticket_id, (int) $user['id'], ['started_at' => date('Y-m-d H:i:s'), 'ended_at' => null,
+            'duration_minutes' => 0, 'is_billable' => 1, 'billable_rate' => $ticket_billable_rate,
+            'cost_rate' => $user_cost_rate, 'source' => 'timer']);
+    } catch (DomainException $e) {
+        api_error($e->getMessage(), $e->getCode() ?: 400);
+    }
 
     log_activity($ticket_id, $user['id'], 'time_started', 'Timer started');
 
@@ -904,36 +894,36 @@ function api_quick_log_time() {
     $now = new DateTime();
     $start = (clone $now)->modify('-' . $duration . ' minutes');
 
-    $comment_id = null;
-    if ($note !== '') {
-        $comment_id = db_insert('comments', [
-            'ticket_id'  => $ticket_id,
-            'user_id'    => $user['id'],
-            'content'    => $note,
-            'is_internal' => 0,
-            'time_spent' => $duration,
-            'created_at' => date('Y-m-d H:i:s'),
+    $pdo = get_db();
+    $pdo->beginTransaction();
+    try {
+        $comment_id = null;
+        if ($note !== '') {
+            $comment_id = db_insert('comments', [
+                'ticket_id'  => $ticket_id,
+                'user_id'    => $user['id'],
+                'content'    => $note,
+                'is_internal' => 0,
+                'time_spent' => $duration,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            db_update('tickets', ['updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$ticket_id]);
+        }
+        $entry_id = time_entry_write($user, $ticket_id, (int) $user['id'], [
+            'comment_id'       => $comment_id,
+            'started_at'       => $start->format('Y-m-d H:i:s'),
+            'ended_at'         => $now->format('Y-m-d H:i:s'),
+            'duration_minutes' => $duration,
+            'is_billable'      => 1,
+            'billable_rate'    => $ticket_billable_rate,
+            'cost_rate'        => $user_cost_rate,
+            'source'           => 'manual',
         ]);
-        db_update('tickets', ['updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$ticket_id]);
+        $pdo->commit();
+    } catch (DomainException $e) {
+        $pdo->rollBack();
+        api_error($e->getMessage(), $e->getCode() ?: 400);
     }
-
-    $insert = [
-        'ticket_id'        => $ticket_id,
-        'user_id'          => $user['id'],
-        'comment_id'       => $comment_id,
-        'started_at'       => $start->format('Y-m-d H:i:s'),
-        'ended_at'         => $now->format('Y-m-d H:i:s'),
-        'duration_minutes' => $duration,
-        'is_billable'      => 1,
-        'billable_rate'    => $ticket_billable_rate,
-        'cost_rate'        => $user_cost_rate,
-        'is_manual'        => 1,
-        'created_at'       => date('Y-m-d H:i:s'),
-    ];
-    if (function_exists('time_entry_source_column_exists') && time_entry_source_column_exists()) {
-        $insert['source'] = 'manual';
-    }
-    $entry_id = (int) db_insert('ticket_time_entries', $insert);
 
     log_activity($ticket_id, $user['id'], 'time_manual', "Quick-logged {$duration} min");
     if (function_exists('log_ticket_history')) {

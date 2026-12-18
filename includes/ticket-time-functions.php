@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/modules/projects/project-origin.php';
+require_once __DIR__ . '/time-ledger-functions.php';
 /**
  * Ticket Time Tracking Functions
  *
@@ -356,7 +357,9 @@ function sync_ticket_time_entry_billable_rates(int $ticket_id): bool {
     }
 
     try {
-        $entries = db_fetch_all("SELECT id, user_id FROM ticket_time_entries WHERE ticket_id = ? AND is_billable = 1", [$ticket_id]);
+        // Card-origin rows keep their write-time rate snapshot through association (A6); only support rows sync.
+        $support_only = project_origin_schema_available('ticket_time_entries') ? ' AND project_card_id IS NULL' : '';
+        $entries = db_fetch_all("SELECT id, user_id FROM ticket_time_entries WHERE ticket_id = ? AND is_billable = 1$support_only", [$ticket_id]);
         foreach ($entries as $entry) {
             db_update('ticket_time_entries', [
                 'billable_rate' => get_ticket_effective_billable_rate($ticket_id, (int) $entry['user_id'])
@@ -447,12 +450,13 @@ function stop_active_ticket_timer($ticket_id, $user_id, ?int $comment_id = null)
 }
 
 /**
- * Add manual time entry
+ * Add manual time entry (compatibility wrapper over time_entry_write(); false on any error).
  *
  * @param int $ticket_id
  * @param int $user_id
  * @param array $data  Accepts: started_at, ended_at, duration_minutes, summary,
  *                     is_billable, source ('timer'|'manual'|'ai'), billable_rate, cost_rate
+ * @param array|null $project_origin  Legacy card origin; only project_card_id is used.
  */
 function add_manual_time_entry($ticket_id, $user_id, $data, ?array $project_origin = null) {
     if (!ticket_time_table_exists()) {
@@ -460,48 +464,12 @@ function add_manual_time_entry($ticket_id, $user_id, $data, ?array $project_orig
     }
 
     try {
-        $source = $data['source'] ?? 'manual';
-        $insert = [
-            'ticket_id' => $ticket_id,
-            'user_id' => $user_id,
-            'started_at' => $data['started_at'],
-            'ended_at' => $data['ended_at'],
-            'duration_minutes' => $data['duration_minutes'],
-            'summary' => $data['summary'] ?? null,
-            'is_billable' => $data['is_billable'] ?? 1,
-            'is_manual' => ($source === 'timer') ? 0 : 1,
-            'created_at' => date('Y-m-d H:i:s')
-        ];
-
-        // Set source column if it exists
-        if (time_entry_source_column_exists()) {
-            $insert['source'] = $source;
-        }
-
-        // Apply billable_rate: explicit > ticket override > agent/client rate > org rate
-        if (array_key_exists('billable_rate', $data) && $data['billable_rate'] !== null && $data['billable_rate'] !== '') {
-            $insert['billable_rate'] = max(0, (float) $data['billable_rate']);
-        } else {
-            $insert['billable_rate'] = get_ticket_effective_billable_rate($ticket_id, (int) $user_id);
-        }
-
-        // Apply cost_rate: explicit > user's cost_rate > 0
-        if (isset($data['cost_rate']) && (float) $data['cost_rate'] > 0) {
-            $insert['cost_rate'] = (float) $data['cost_rate'];
-        } else {
-            // Auto-lookup from user profile
-            try {
-                $user_row = db_fetch_one("SELECT cost_rate FROM users WHERE id = ?", [$user_id]);
-                if ($user_row && (float) ($user_row['cost_rate'] ?? 0) > 0) {
-                    $insert['cost_rate'] = (float) $user_row['cost_rate'];
-                }
-            } catch (Exception $e) {
-                // ignore
-            }
-        }
-
-        return db_insert('ticket_time_entries', $insert + ($project_origin ?? []));
-    } catch (Exception $e) {
+        $actor = (function_exists('current_user') ? current_user() : null) ?: (get_user((int) $user_id) ?: []);
+        $origin = isset($project_origin['project_card_id'])
+            ? ['audience' => 'project_internal', 'project_card_id' => (int) $project_origin['project_card_id']] : null;
+        return time_entry_write($actor, $ticket_id ? (int) $ticket_id : null, (int) $user_id,
+            ['source' => $data['source'] ?? 'manual'] + $data, $origin);
+    } catch (Throwable $e) {
         return false;
     }
 }
@@ -539,6 +507,10 @@ function get_ticket_time_total($ticket_id) {
  */
 function update_time_entry($entry_id, $data) {
     if (!ticket_time_table_exists()) {
+        return false;
+    }
+    // Origin columns never change through corrections (contract I4).
+    if (array_intersect(array_keys($data), ['ticket_id', 'project_card_id', 'project_id', 'front_id_at_entry', 'audience'])) {
         return false;
     }
     try {
