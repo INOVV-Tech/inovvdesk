@@ -89,7 +89,7 @@ function project_render_board_grid_card(array $board, bool $is_archived = false,
         <?php if (!empty($board['workspace_enabled']) && !$is_archived) {
             project_render_next_delivery($board_id, $next, false, true);
         } ?>
-        <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
+        <?php if (project_can_manage_board($board)): ?>
         <details class="project-board-card-actions">
             <summary aria-label="<?= e(t('Actions') . ' · ' . $board_name) ?>">•••</summary>
             <div class="project-action-list">
@@ -165,7 +165,7 @@ function project_render_board_header(array $board, ?array $parent = null): void
                 <p class="project-board-description"><?php echo e($board['description']); ?></p>
             <?php endif; ?>
         </div>
-        <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
+        <?php if (project_can_manage_board($board)): ?>
         <div class="project-board-head-actions">
             <button type="button" class="fd-button fd-button--secondary fd-button--sm"
                     data-project-action="board-open-edit" data-project-board-id="<?php echo $board_id; ?>">

@@ -39,6 +39,10 @@ function project_board_scope_sql(string $board, array $user): string
             $scope .= " OR ($root$board.organization_id IN (" . implode(',', array_map('intval', $organizations)) . '))';
         }
     }
+    $executive = project_executive_organization_ids($user);
+    if ($executive && project_board_organization_column_exists()) {
+        $scope .= " OR $board.organization_id IN (" . implode(',', array_map('intval', $executive)) . ')';
+    }
     return '(' . $scope . ')';
 }
 

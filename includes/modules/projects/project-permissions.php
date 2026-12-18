@@ -30,8 +30,9 @@ function project_can_manage(?array $user = null): bool
  * Where a staff user's read access to a board comes from; null means none.
  * admin: global. member: explicit board row. root_manager: manager of the
  * team's root (read-only on the team). company: can_view_all_company_projects
- * on a root of one of the user's companies. project_board_scope_sql() is the
- * SQL twin and must grant the same boards.
+ * on a root of one of the user's companies. executive: organization grant
+ * (read-only on every root and team of that company). project_board_scope_sql()
+ * is the SQL twin and must grant the same boards.
  */
 function project_board_access_source(?array $board, ?array $user = null): ?string
 {
@@ -69,7 +70,77 @@ function project_board_access_source(?array $board, ?array $user = null): ?strin
         }
     }
 
+    $board_organization_id = (int) ($board['organization_id'] ?? 0);
+    if ($board_organization_id > 0 && in_array($board_organization_id, project_executive_organization_ids($user), true)) {
+        return 'executive';
+    }
+
     return null;
+}
+
+/** DDL commits implicitly: call only outside transactions (admin page, grant writes, upgrade). */
+function ensure_organization_executive_access_table(): bool
+{
+    static $ready = false;
+    if (!$ready) {
+        db_query("CREATE TABLE IF NOT EXISTS organization_executive_access (
+            organization_id INT NOT NULL,
+            user_id INT NOT NULL,
+            granted_by INT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (organization_id, user_id),
+            INDEX idx_org_executive_user (user_id),
+            CONSTRAINT fk_org_executive_org FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+            CONSTRAINT fk_org_executive_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $ready = true;
+    }
+    return true;
+}
+
+/**
+ * Companies where an agent is an authorized executive: grant rows that are
+ * still backed by a current membership. Never creates the table (reads may
+ * run inside transactions).
+ */
+function project_executive_organization_ids(?array $user): array
+{
+    $user_id = (int) ($user['id'] ?? 0);
+    if (($user['role'] ?? '') !== 'agent' || $user_id <= 0 || !table_exists('organization_executive_access')) {
+        return [];
+    }
+    $granted = array_map('intval', array_column(db_fetch_all(
+        'SELECT organization_id FROM organization_executive_access WHERE user_id=?', [$user_id]), 'organization_id'));
+    return array_values(array_intersect($granted, get_user_organization_ids($user_id)));
+}
+
+/** Admin-only grant or revocation for an active agent who belongs to the company. */
+function project_set_executive_access(int $organization_id, int $user_id, bool $grant, array $actor): bool
+{
+    if (($actor['role'] ?? '') !== 'admin') {
+        throw new DomainException(t('Access denied.'), 403);
+    }
+    ensure_organization_executive_access_table();
+    if (!$grant) {
+        db_delete('organization_executive_access', 'organization_id=? AND user_id=?', [$organization_id, $user_id]);
+        return true;
+    }
+    $target = get_user($user_id);
+    if (!$target || ($target['role'] ?? '') !== 'agent' || empty($target['is_active'])
+        || !db_fetch_one('SELECT 1 FROM organizations WHERE id=?', [$organization_id])
+        || !in_array($organization_id, get_user_organization_ids($user_id), true)) {
+        throw new InvalidArgumentException(t('Executive access requires an active agent who belongs to the company.'));
+    }
+    db_query('INSERT IGNORE INTO organization_executive_access (organization_id,user_id,granted_by) VALUES (?,?,?)',
+        [$organization_id, $user_id, (int) $actor['id']]);
+    return true;
+}
+
+function project_can_view_organization_overview(int $organization_id, ?array $user = null): bool
+{
+    $user = $user ?? (function_exists('current_user') ? current_user() : null);
+    return ($user['role'] ?? '') === 'admin'
+        || ($organization_id > 0 && in_array($organization_id, project_executive_organization_ids($user), true));
 }
 
 /**
