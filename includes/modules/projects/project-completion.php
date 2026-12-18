@@ -93,7 +93,7 @@ function project_can_correct_time(array $entry, array $board, ?array $actor): bo
 {
     return $actor && can_view_time($actor) && ($actor['role'] === 'admin' || (int)$actor['id'] === (int)$entry['user_id'])
         && project_can_read_front($board,(int)$entry['front_id_at_entry'],$actor)
-        && can_see_ticket(get_ticket($entry['ticket_id']),$actor);
+        && ($entry['ticket_id'] === null || can_see_ticket(get_ticket($entry['ticket_id']),$actor));
 }
 
 function project_card_history(int $card_id, array $actor): array

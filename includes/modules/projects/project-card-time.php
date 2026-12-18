@@ -175,11 +175,9 @@ function project_card_confirm_work(string $action, array $input, array $actor, ?
         if ($action === 'time') {
             $start = new DateTimeImmutable($work['worked_date'].' 00:00:00');
             $end = $start->modify('+'.$work['minutes'].' minutes');
-            $entry_id = add_manual_time_entry($id, $actor['id'], ['started_at'=>$start->format('Y-m-d H:i:s'),
-                'ended_at'=>$end->format('Y-m-d H:i:s'), 'duration_minutes'=>$work['minutes']], $origin);
-            if (!$entry_id) {
-                throw new RuntimeException('Time entry insert failed.');
-            }
+            $entry_id = time_entry_write($actor, $id, (int)$actor['id'], ['started_at'=>$start->format('Y-m-d H:i:s'),
+                'ended_at'=>$end->format('Y-m-d H:i:s'), 'duration_minutes'=>$work['minutes'], 'source'=>'manual'],
+                ['audience'=>'project_internal','project_card_id'=>$card_id]);
             $entries = project_card_time_entries($card_id, $actor);
             $result += ['entry_id'=>(int)$entry_id,'total_minutes'=>array_sum(array_column($entries, 'duration_minutes'))];
             $fronts = array_values(array_unique(array_column($entries, 'front_id_at_entry')));
