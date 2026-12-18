@@ -573,18 +573,19 @@ function api_app_ticket_timer_action()
         $ticket_billable_rate = function_exists('get_ticket_effective_billable_rate')
             ? get_ticket_effective_billable_rate($ticket, (int) $user['id'])
             : 0.0;
-        $entry_id = (int) db_insert('ticket_time_entries', [
-            'ticket_id' => $ticket_id,
-            'user_id' => (int) $user['id'],
-            'started_at' => date('Y-m-d H:i:s'),
-            'ended_at' => null,
-            'duration_minutes' => 0,
-            'is_billable' => 1,
-            'billable_rate' => $ticket_billable_rate,
-            'cost_rate' => (float) ($user['cost_rate'] ?? 0),
-            'is_manual' => 0,
-            'created_at' => date('Y-m-d H:i:s'),
-        ]);
+        try {
+            $entry_id = time_entry_write($user, $ticket_id, (int) $user['id'], [
+                'started_at' => date('Y-m-d H:i:s'),
+                'ended_at' => null,
+                'duration_minutes' => 0,
+                'is_billable' => 1,
+                'billable_rate' => $ticket_billable_rate,
+                'cost_rate' => (float) ($user['cost_rate'] ?? 0),
+                'source' => 'timer',
+            ]);
+        } catch (DomainException $e) {
+            api_error($e->getMessage(), $e->getCode() ?: 400);
+        }
         log_activity($ticket_id, (int) $user['id'], 'time_started', 'Timer started');
         if (function_exists('log_ticket_history')) {
             log_ticket_history($ticket_id, (int) $user['id'], 'timer_started', null, date('Y-m-d H:i:s'));

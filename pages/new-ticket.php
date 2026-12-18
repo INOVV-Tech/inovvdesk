@@ -195,22 +195,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $user_cost_rate = (float)($user['cost_rate'] ?? 0);
                     $timer_started = date('Y-m-d H:i:s', time() - $timer_elapsed);
                     $timer_duration = max(1, (int) floor($timer_elapsed / 60));
-                    $timer_entry = [
-                        'ticket_id' => $ticket_id,
-                        'user_id' => $user['id'],
-                        'started_at' => $timer_started,
-                        'ended_at' => date('Y-m-d H:i:s'),
-                        'duration_minutes' => $timer_duration,
-                        'is_billable' => 1,
-                        'billable_rate' => $ticket_billable_rate,
-                        'cost_rate' => $user_cost_rate,
-                        'is_manual' => 0,
-                        'created_at' => date('Y-m-d H:i:s')
-                    ];
-                    if (function_exists('time_entry_source_column_exists') && time_entry_source_column_exists()) {
-                        $timer_entry['source'] = 'timer';
+                    try {
+                        time_entry_write($user, $ticket_id, (int) $user['id'], [
+                            'started_at' => $timer_started,
+                            'ended_at' => date('Y-m-d H:i:s'),
+                            'duration_minutes' => $timer_duration,
+                            'is_billable' => 1,
+                            'billable_rate' => $ticket_billable_rate,
+                            'cost_rate' => $user_cost_rate,
+                            'source' => 'timer',
+                        ]);
+                    } catch (DomainException $e) {
+                        error_log('New ticket timer entry refused: ' . $e->getMessage());
                     }
-                    db_insert('ticket_time_entries', $timer_entry);
                     log_activity($ticket_id, $user['id'], 'time_stopped', "Timer stopped ({$timer_duration} min)");
                 }
             }
