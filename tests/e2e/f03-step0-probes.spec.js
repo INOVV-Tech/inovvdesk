@@ -1,5 +1,5 @@
 // F03-T01 step-0 probes. Each test records the baseline behavior of one plan §4 item (V1-V5).
-// Later F03 tasks flip V1 and V4 to the fixed behavior inside this spec.
+// V1 is flipped to the I-ORG behavior by F03-T03 and V4 to the contributor gate by F03-T04.
 const { test, expect } = require('@playwright/test');
 const F = require('./f03-fixtures');
 const { fixture, enabled, activation, scalar, count, sql, dbQuery, php, boot, actors, language, internalTicket, ticketApi, status, divergentChildren, boardUrl, organization } = F;
@@ -18,27 +18,27 @@ test('V1 org propagation: root NULL->X, child self-assignment, admin activate X-
   const manager = await crew.as(f.manager);
   const teamLead = await crew.as(lead);
 
-  // (a) root without company gets one later; the team created before keeps NULL.
+  // (a) root without company gets one later; the team created before follows it (T03).
   await enabled(f, admin, f.b);
   expect((await manager.form(f.b.id, 'subproject', { name: f.name + ' TB', manager_id: String(lead.id) })).status()).toBe(303);
   const childB = Number(scalar('SELECT id FROM project_boards WHERE parent_board_id=' + f.b.id));
   expect((await manager.form(f.b.id, 'settings', { objective: '', organization_id: String(f.org) })).status()).toBe(303);
-  expect(scalar('SELECT IFNULL(organization_id,0) FROM project_boards WHERE id=' + childB)).toBe('0');
-  expect(divergentChildren([f.b.id])).toBe(1);
+  expect(Number(scalar('SELECT organization_id FROM project_boards WHERE id=' + childB))).toBe(f.org);
+  expect(divergentChildren([f.b.id])).toBe(0);
 
-  // (b) a team manager sets an organization on the team that differs from the root.
-  expect((await teamLead.form(childB, 'settings', { objective: '', organization_id: String(other) })).status()).toBe(303);
-  expect(Number(scalar('SELECT organization_id FROM project_boards WHERE id=' + childB))).toBe(other);
-  expect(divergentChildren([f.b.id])).toBe(1);
+  // (b) a team manager cannot set a company on the team that differs from the root (T03: 409).
+  expect((await teamLead.form(childB, 'settings', { objective: '', organization_id: String(other) })).status()).toBe(409);
+  expect(Number(scalar('SELECT organization_id FROM project_boards WHERE id=' + childB))).toBe(f.org);
+  expect(divergentChildren([f.b.id])).toBe(0);
 
-  // (c) admin re-activation moves a root with teams to another company without cascade.
+  // (c) admin re-activation cannot move a root with teams to another company (T03: 409).
   await enabled(f, admin, f.a);
   expect((await manager.form(f.a.id, 'subproject', { name: f.name + ' TA', manager_id: String(lead.id) })).status()).toBe(303);
   expect(divergentChildren([f.a.id])).toBe(0);
   const move = await admin.form(f.a.id, 'activate', { ...activation(f, f.a), organization_id: String(other) });
-  expect(move.status()).toBe(303);
-  expect(Number(scalar('SELECT organization_id FROM project_boards WHERE id=' + f.a.id))).toBe(other);
-  expect(divergentChildren([f.a.id])).toBe(1);
+  expect(move.status()).toBe(409);
+  expect(Number(scalar('SELECT organization_id FROM project_boards WHERE id=' + f.a.id))).toBe(f.org);
+  expect(divergentChildren([f.a.id])).toBe(0);
 });
 
 test('V2 aggregate gates: org/users admin sections and report adjustments are admin-only', async () => {

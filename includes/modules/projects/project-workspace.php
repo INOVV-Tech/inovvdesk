@@ -150,6 +150,51 @@ function project_workspace_children(int $board_id, array $user): array
         WHERE b.parent_board_id=? AND b.is_archived=0 AND $scope ORDER BY b.name,b.id", [$board_id]);
 }
 
+/**
+ * I-ORG: a team always has its root's company. A root receives a company once
+ * (NULL->X) and its teams follow in the caller's transaction; any other change
+ * is a 409. The caller holds the board lock.
+ */
+function project_hierarchy_set_org(array $locked, ?int $organization_id): void
+{
+    $organization_id = $organization_id ?: null;
+    if (!empty($locked['parent_board_id'])) {
+        $root = db_fetch_one('SELECT organization_id FROM project_boards WHERE id=?', [$locked['parent_board_id']]);
+        if ((int) ($root['organization_id'] ?? 0) !== (int) $organization_id) {
+            throw new DomainException(t('Project access changed.'), 409);
+        }
+        return;
+    }
+    if (!empty($locked['organization_id'])) {
+        if ((int) $locked['organization_id'] !== (int) $organization_id) {
+            throw new DomainException(t('Project access changed.'), 409);
+        }
+        return;
+    }
+    if ($organization_id === null) {
+        return;
+    }
+    // Legacy teams with another company need a human decision (see project_hierarchy_org_repair()).
+    if (db_fetch_one('SELECT 1 FROM project_boards WHERE parent_board_id=? AND organization_id IS NOT NULL AND organization_id<>? LIMIT 1',
+            [$locked['id'], $organization_id])) {
+        throw new DomainException(t('Project access changed.'), 409);
+    }
+    db_query('UPDATE project_boards SET organization_id=? WHERE parent_board_id=? AND organization_id IS NULL', [$organization_id, $locked['id']]);
+}
+
+/** Fills teams without company from their root; reports the remaining divergent teams without changing them. Idempotent. */
+function project_hierarchy_org_repair(): array
+{
+    if (!project_parent_column_exists() || !project_board_organization_column_exists()) {
+        return ['fixed' => 0, 'conflicts' => []];
+    }
+    $fixed = db_query('UPDATE project_boards c JOIN project_boards r ON r.id=c.parent_board_id
+        SET c.organization_id=r.organization_id WHERE c.organization_id IS NULL AND r.organization_id IS NOT NULL')->rowCount();
+    $conflicts = db_fetch_all('SELECT c.id FROM project_boards c JOIN project_boards r ON r.id=c.parent_board_id
+        WHERE NOT (c.organization_id <=> r.organization_id) ORDER BY c.id');
+    return ['fixed' => (int) $fixed, 'conflicts' => array_map('intval', array_column($conflicts, 'id'))];
+}
+
 function project_workspace_people(): array
 {
     return db_fetch_all("SELECT id, CONCAT_WS(' ',first_name,last_name) AS name FROM users
@@ -269,6 +314,7 @@ function project_workspace_save(array $board, array $user, array $input, array $
                     || ($organization && !db_fetch_one('SELECT 1 FROM organizations WHERE id=? AND is_active=1', [$organization]))) {
                     throw new InvalidArgumentException(t('Invalid company.'));
                 }
+                project_hierarchy_set_org($locked, $organization);
                 project_workspace_set_final($id, (int) ($input['final_list_id'] ?? 0));
                 foreach ($input['roles'] ?? [] as $member => $local_role) {
                     if ($local_role !== '') {
@@ -296,6 +342,7 @@ function project_workspace_save(array $board, array $user, array $input, array $
                         throw new DomainException(t('Project access changed.'),409);
                     }
                     if (!can_user_use_organization($company, $user)) throw new DomainException(t('Access denied.'),403);
+                    project_hierarchy_set_org($locked, $company);
                     $values['organization_id'] = $company ?: null;
                 }
                 if (isset($input['manager_id'])) {
