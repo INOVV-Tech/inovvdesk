@@ -24,7 +24,7 @@ function admin_settings_management_links(): array
 {
     return [
         [
-            'label' => t('Team & access'),
+            'label' => t('Users & access'),
             'description' => t('Users, AI agents, roles, and API access.'),
             'icon' => 'users',
             'url' => url('admin', ['section' => 'users']),

@@ -378,6 +378,17 @@ include BASE_PATH . '/includes/components/page-header.php';
                         </div>
                         <?php endif; ?>
 
+                        <div class="report-filter-field">
+                            <label class="block text-xs mb-1 font-medium text-theme-secondary" for="report-project"><?php echo e(t('Project or team')); ?></label>
+                            <select name="project_id" id="report-project" class="form-select w-full">
+                                <option value=""><?php echo e(t('All projects')); ?></option>
+                                <?php foreach (project_boards_list(true, $current_user) as $report_board): ?>
+                                <option value="<?php echo (int) $report_board['id']; ?>" <?php echo (int) $report_board['id'] === $report_filter_state['selected_project'] ? 'selected' : ''; ?>>
+                                    <?php echo e(project_board_label($report_board)); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
                         <?php if ($tags_supported): ?>
                         <div class="report-filter-field">
                             <label class="block text-xs mb-1 font-medium text-theme-secondary">

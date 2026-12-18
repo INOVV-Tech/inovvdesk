@@ -327,8 +327,8 @@ require_once BASE_PATH . '/includes/header.php';
 <section class="fd-card fd-page-section work-team-card" data-work-team-time>
     <div class="work-team-head">
         <div>
-            <p class="work-overview-kicker"><?php echo e(t('Team')); ?></p>
-            <h2 class="work-team-title"><?php echo e(t('Team time')); ?></h2>
+            <p class="work-overview-kicker"><?php echo e(t('Staff')); ?></p>
+            <h2 class="work-team-title"><?php echo e(t('Staff time')); ?></h2>
         </div>
         <a href="<?php echo e(url('admin', ['section' => 'reports'])); ?>" class="fd-button fd-button--secondary fd-button--sm btn btn-secondary btn-sm">
             <?php echo get_icon('chart-bar', 'w-4 h-4 mr-1'); ?><?php echo e(t('Open reports')); ?>
@@ -350,7 +350,7 @@ require_once BASE_PATH . '/includes/header.php';
             </thead>
             <tbody>
                 <?php if (empty($team_time_rows)): ?>
-                    <tr><td colspan="<?php echo $show_selected_period_metric ? 6 : 5; ?>" class="work-team-empty"><?php echo e(t('No team time yet.')); ?></td></tr>
+                    <tr><td colspan="<?php echo $show_selected_period_metric ? 6 : 5; ?>" class="work-team-empty"><?php echo e(t('No staff time yet.')); ?></td></tr>
                 <?php endif; ?>
                 <?php foreach ($team_time_rows as $row): ?>
                     <?php

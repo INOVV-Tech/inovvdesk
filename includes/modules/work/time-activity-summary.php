@@ -92,48 +92,10 @@ function time_activity_user_totals(int $user_id, array $period): array
         return time_activity_empty_totals();
     }
 
-    $today_start = date('Y-m-d 00:00:00');
-    $today_end = date('Y-m-d 23:59:59');
-    $week_start = date('Y-m-d 00:00:00', strtotime('monday this week'));
-    $week_end = date('Y-m-d 23:59:59', strtotime('sunday this week'));
-    $month_start = date('Y-m-01 00:00:00');
-    $month_end = date('Y-m-t 23:59:59');
-    $selected_start = $period['start'] ?? $month_start;
-    $selected_end = $period['end'] ?? $month_end;
-
-    $duration_sql = time_activity_duration_sql();
-    $params = [
-        $today_start,
-        $today_end,
-        $week_start,
-        $week_end,
-        $month_start,
-        $month_end,
-        $selected_start,
-        $selected_end,
-        $user_id,
-    ];
-    $tenant_filter = time_activity_tenant_filter('tickets', 't', $params);
-    $tenant_filter .= " AND " . project_time_scope_sql('tte', 't', project_origin_reader());
-
-    $row = db_fetch_one("
-        SELECT
-            SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$duration_sql}) ELSE 0 END) AS today,
-            SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$duration_sql}) ELSE 0 END) AS week,
-            SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$duration_sql}) ELSE 0 END) AS month,
-            SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$duration_sql}) ELSE 0 END) AS selected
-        FROM ticket_time_entries tte
-        JOIN tickets t ON t.id = tte.ticket_id
-        WHERE tte.user_id = ?
-          {$tenant_filter}
-    ", $params);
-
-    return [
-        'today' => (int) ($row['today'] ?? 0),
-        'week' => (int) ($row['week'] ?? 0),
-        'month' => (int) ($row['month'] ?? 0),
-        'selected' => (int) ($row['selected'] ?? 0),
-    ];
+    // Canonical reader (contract v1), authorized for the viewer; card-only work counts.
+    $windows = time_calendar_windows();
+    $windows['selected'] = [$period['start'] ?? $windows['month'][0], $period['end'] ?? $windows['month'][1]];
+    return time_window_minutes(project_origin_reader(), ['user_ids' => [$user_id]], $windows);
 }
 
 function time_activity_user_entries(int $user_id, array $period, ?int $limit = 8): array
@@ -143,39 +105,8 @@ function time_activity_user_entries(int $user_id, array $period, ?int $limit = 8
         return [];
     }
 
-    $duration_sql = time_activity_duration_sql();
-    $params = [$user_id, $period['start'], $period['end']];
-    $tenant_filter = time_activity_tenant_filter('tickets', 't', $params);
-    $tenant_filter .= " AND " . project_time_scope_sql('tte', 't', project_origin_reader());
-    $limit_clause = '';
-    if ($limit !== null) {
-        $limit_clause = ' LIMIT ' . max(1, min(200, (int) $limit));
-    }
-
-    return db_fetch_all("
-        SELECT
-            tte.id,
-            tte.ticket_id,
-            tte.started_at,
-            tte.ended_at,
-            tte.duration_minutes,
-            tte.summary,
-            {$duration_sql} AS actual_minutes,
-            t.title AS ticket_title,
-            t.hash AS ticket_hash,
-            o.name AS organization_name,
-            s.name AS status_name
-        FROM ticket_time_entries tte
-        JOIN tickets t ON t.id = tte.ticket_id
-        LEFT JOIN organizations o ON o.id = t.organization_id
-        LEFT JOIN statuses s ON s.id = t.status_id
-        WHERE tte.user_id = ?
-          AND tte.started_at >= ?
-          AND tte.started_at <= ?
-          {$tenant_filter}
-        ORDER BY tte.started_at DESC, tte.id DESC
-        {$limit_clause}
-    ", $params);
+    return time_entries_display(project_origin_reader(), ['user_ids' => [$user_id]] + time_window_filter($period['start'], $period['end']),
+        $limit === null ? null : max(1, min(200, $limit)));
 }
 
 function time_activity_visible_ticket_filters(array $user): array

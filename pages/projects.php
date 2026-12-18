@@ -21,6 +21,7 @@ $show_archived = ($_GET['archived'] ?? '') === '1';
 $pilot_ids = array_column(array_filter($project_boards, static fn($board) =>
     !empty($board['workspace_enabled']) && empty($board['is_archived'])), 'id');
 $next_deliveries = project_workspace_next_deliveries($pilot_ids, $user);
+$company_overview = isset($_GET['organization_id']) ? project_company_overview((int) $_GET['organization_id'], $project_boards, $user, project_hierarchy_period($_GET)) : null;
 
 require_once BASE_PATH . '/includes/header.php';
 ?>
@@ -35,7 +36,9 @@ require_once BASE_PATH . '/includes/header.php';
         </div>
     </div>
 
-    <?php if (count($project_boards) === 0): ?>
+    <?php if ($company_overview): ?>
+        <?php project_render_company_overview($company_overview); ?>
+    <?php elseif (count($project_boards) === 0): ?>
         <div class="projects-empty">
             <div class="projects-empty-icon"><?php echo get_icon('trello', 'w-10 h-10'); ?></div>
             <p class="projects-empty-title"><?php echo e(t('No projects yet')); ?></p>

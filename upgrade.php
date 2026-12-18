@@ -1655,6 +1655,27 @@ try {
     $messages[] = 'ERROR: Project workspace migration: ' . $e->getMessage();
 }
 
+// F03 (after the F01 workspace migration): executive grants table and the team/company invariant.
+try {
+    require_once BASE_PATH . '/includes/modules/projects/project-schema.php';
+    require_once BASE_PATH . '/includes/modules/projects/project-permissions.php';
+    require_once BASE_PATH . '/includes/modules/projects/project-workspace.php';
+    $had_executive_access = (bool) db_fetch_one("SHOW TABLES LIKE 'organization_executive_access'");
+    ensure_organization_executive_access_table();
+    if (!$had_executive_access) {
+        $messages[] = 'OK: Created table `organization_executive_access`';
+    }
+    $hierarchy_repair = project_hierarchy_org_repair();
+    if ($hierarchy_repair['fixed'] > 0) {
+        $messages[] = 'OK: Aligned ' . $hierarchy_repair['fixed'] . ' team(s) with their project company';
+    }
+    foreach ($hierarchy_repair['conflicts'] as $conflict_board_id) {
+        $messages[] = 'WARN: Team #' . $conflict_board_id . ' has a different company than its project; review it manually';
+    }
+} catch (Throwable $e) {
+    $messages[] = 'ERROR: Project hierarchy upgrade: ' . $e->getMessage();
+}
+
 if (empty($messages)) {
     $messages[] = "Database is up to date; no changes were required.";
 }

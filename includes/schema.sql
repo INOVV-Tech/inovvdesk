@@ -937,3 +937,16 @@ CREATE TABLE IF NOT EXISTS project_card_history (
     INDEX (ticket_id),
     FOREIGN KEY (card_id) REFERENCES project_cards(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- F03: authorized executives per company (read-only access to that company's projects and teams).
+-- Effective only while the user is an active agent who still belongs to the company.
+CREATE TABLE IF NOT EXISTS organization_executive_access (
+    organization_id INT NOT NULL,
+    user_id INT NOT NULL,
+    granted_by INT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (organization_id, user_id),
+    INDEX idx_org_executive_user (user_id),
+    CONSTRAINT fk_org_executive_org FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_org_executive_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

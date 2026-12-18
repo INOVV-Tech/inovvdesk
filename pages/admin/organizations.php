@@ -189,6 +189,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('admin', ['section' => 'organizations']);
     }
 
+    // Grant or revoke organization-scoped executive (read-only) access
+    if (isset($_POST['executive_access'])) {
+        try {
+            project_set_executive_access((int) ($_POST['org_id'] ?? 0), (int) ($_POST['user_id'] ?? 0), ($_POST['grant'] ?? '') === '1', current_user());
+            flash(t('Executive access updated.'), 'success');
+        } catch (InvalidArgumentException $e) {
+            flash($e->getMessage(), 'error');
+        }
+        redirect('admin', ['section' => 'organizations']);
+    }
+
     // Add user to organization
     if (isset($_POST['add_user'])) {
         $org_id = (int) $_POST['org_id'];
@@ -203,6 +214,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Get all organizations
 $organizations = get_organizations(true);
+ensure_organization_executive_access_table();
+$executive_grants = [];
+foreach (db_fetch_all('SELECT organization_id, user_id FROM organization_executive_access') as $grant_row) {
+    $executive_grants[(int) $grant_row['organization_id']][(int) $grant_row['user_id']] = true;
+}
 
 // Organization user counts and users list (supports multi-organization memberships)
 $org_users = [];
@@ -283,22 +299,8 @@ foreach ($organizations as $org) {
 
 // Organization time totals
 if ($time_tracking_available) {
-    $dur = sql_timer_duration_minutes('tte.');
-    $sql = "SELECT t.organization_id, SUM({$dur}) as total_minutes
-            FROM ticket_time_entries tte
-            JOIN tickets t ON tte.ticket_id = t.id
-            WHERE t.organization_id IS NOT NULL";
-    $params = [];
-    if ($range_start && $range_end) {
-        $sql .= " AND tte.started_at >= ? AND tte.started_at <= ?";
-        $params[] = $range_start;
-        $params[] = $range_end;
-    }
-    $sql .= " GROUP BY t.organization_id";
-    $rows = db_fetch_all($sql, $params);
-    foreach ($rows as $row) {
-        $org_time_totals[(int) $row['organization_id']] = (int) $row['total_minutes'];
-    }
+    // Canonical reader: effective organization of each entry (board for project work, ticket otherwise).
+    $org_time_totals = organization_time_totals($range_start && $range_end ? $range_start : null, $range_start && $range_end ? $range_end : null);
 }
 
 require_once BASE_PATH . '/includes/header.php';
@@ -398,6 +400,8 @@ include BASE_PATH . '/includes/components/page-header.php';
                                            onclick="event.stopPropagation();">
                                             <?php echo e($org['name']); ?>
                                         </a>
+                                        <a href="<?php echo e(url('projects', ['organization_id' => (int) $org['id']])); ?>" class="text-xs text-theme-muted hover:underline"
+                                           onclick="event.stopPropagation();"><?php echo e(t('Company overview')); ?></a>
                                         <?php if ($org['is_active']): ?>
                                             <span class="badge bg-green-100 text-green-800 text-xs"><?php echo e(t('Active')); ?></span>
                                         <?php else: ?>
@@ -483,6 +487,16 @@ include BASE_PATH . '/includes/components/page-header.php';
                                                     </span>
                                                 </div>
                                                 <div class="flex items-center gap-2">
+                                                    <?php if ($u['role'] === 'agent'): $is_executive = !empty($executive_grants[$org['id']][$u['id']]); ?>
+                                                        <form method="post" class="inline" data-executive-access="<?php echo (int) $u['id']; ?>">
+                                                            <?php echo csrf_field(); ?>
+                                                            <input type="hidden" name="org_id" value="<?php echo (int) $org['id']; ?>">
+                                                            <input type="hidden" name="user_id" value="<?php echo (int) $u['id']; ?>">
+                                                            <input type="hidden" name="grant" value="<?php echo $is_executive ? '0' : '1'; ?>">
+                                                            <button type="submit" name="executive_access" value="1" aria-pressed="<?php echo $is_executive ? 'true' : 'false'; ?>"
+                                                                class="badge text-xs <?php echo $is_executive ? 'bg-blue-100 text-blue-800' : ''; ?>"><?php echo e(t('Executive access')); ?></button>
+                                                        </form>
+                                                    <?php endif; ?>
                                                     <a href="<?php echo url('admin', ['section' => 'users', 'edit' => $u['id']]); ?>"
                                                         class="text-blue-500 hover:text-blue-700 p-1" title="<?php echo e(t('Edit user')); ?>">
                                                         <?php echo get_icon('edit', 'w-4 h-4'); ?>

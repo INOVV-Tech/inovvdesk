@@ -18,8 +18,8 @@ Domínio novo e independente de tickets: **Projects** → **Boards** (quadros) �
 - O administrador acessa todos os quadros. Nos quadros legados, o agente acessa os projetos em que é membro ou tem permissão por empresa. Na página do quadro, o administrador pode habilitar o piloto depois de revisar empresa, gestor, membros, papéis e coluna final.
 - No piloto, o agente acompanha, executa ou gerencia cada projeto segundo seu papel local. O acesso por empresa concede acompanhamento. A frente restrita exige convite explícito ou gestão local, inclusive para abrir o cartão ou baixar um arquivo por um link salvo.
 - Em Projetos, a carteira agrupa os projetos ativos por empresa. A carteira e a Geral destacam a entrega aberta de menor data e os impedimentos visíveis dos cartões associados. Em caso de empate, aparece a entrega de menor ID. A Geral reúne documentos comuns e dá acesso aos materiais de cada frente pelo Quadro.
-- Na **Visão geral** de um projeto habilitado, o gestor pode usar **Criar subprojeto**, escolher o responsável e selecionar colaboradores. Cada filho começa com quadro, membros e coluna final próprios. O vínculo admite um nível. Entregas e cartões são cadastrados diretamente no projeto a que pertencem.
-- A seção **Subprojetos** mostra os filhos ativos que a pessoa pode consultar, com gestor, próxima entrega e quantidade de impedimentos visíveis. O gestor da raiz acompanha os filhos como leitor, salvo se tiver outro papel no filho. Administradores têm acesso global. Para os demais, o acesso ao filho exige participação explícita, inclusive quando a pessoa tem acesso por empresa. Participar apenas do filho permite abri-lo pela carteira sem revelar o nome do projeto raiz.
+- Na **Visão geral** de um projeto habilitado, o gestor pode usar **Criar equipe**, escolher o líder da equipe e selecionar colaboradores. Cada equipe é um projeto filho e começa com quadro, membros e coluna final próprios. O vínculo admite um nível. Entregas e cartões são cadastrados diretamente no projeto a que pertencem.
+- A seção **Equipes** mostra as equipes ativas que a pessoa pode consultar, com gestor, próxima entrega e quantidade de impedimentos visíveis. O gestor da raiz acompanha os filhos como leitor, salvo se tiver outro papel no filho. Administradores têm acesso global. Para os demais, o acesso ao filho exige participação explícita, inclusive quando a pessoa tem acesso por empresa. Participar apenas do filho permite abri-lo pela carteira sem revelar o nome do projeto raiz.
 - Em Trabalho, **Meus cartões** mantém a prévia de cinco tarefas. **Ver todas as tarefas** permite buscar por título e paginar. Ao abrir uma tarefa do piloto, o detalhe aparece na própria tela. A consulta interna `project-my-cards` aceita `page_number` a partir de 1 e filtro opcional `q`. Retorna `items`, `total` e `next_page`.
 - Nesse detalhe e no Quadro, **Vincular ou criar ticket** permite preparar o vínculo antes de lançar horas. **Registrar tempo** aceita a data trabalhada e minutos inteiros positivos. O primeiro registro pode criar um ticket interno com a descrição revisada ou usar o ID de um ticket de suporte compatível. O total e a lista do cartão consideram apenas os lançamentos da tarefa em frentes que a pessoa pode consultar.
 - Código, símbolos e nomes de banco em **inglês** (regra de
@@ -140,6 +140,39 @@ project_card_attachments     (id, card_id→project_cards CASCADE, filename, ori
      recrie a FK de `ticket_id` com `ON DELETE CASCADE`.
   3. Restaurar o backup do update (`rollback_update(..., true)`) perde o que
      foi gravado depois do upgrade.
+
+### Estrutura, acesso e visão gerencial (F03, wave 01)
+
+- Terminologia: projeto raiz = projeto/área; projeto filho = **equipe**
+  ("Teams"/"Equipes"). O conjunto de agentes passou a se chamar
+  "Staff"/"Colaboradores". Identificadores internos (`parent_board_id`,
+  `project_action='subproject'`, `project-subprojects.php`) não mudaram.
+- Invariante I-ORG: `equipe.organization_id = raiz.organization_id`. Ativar ou
+  ajustar a empresa propaga NULL→X da raiz para as equipes; qualquer outra
+  divergência ou troca de empresa responde 409 (transferência entre empresas
+  não existe). `upgrade.php`, depois da migração F01, executa
+  `project_hierarchy_org_repair()`: alinha equipes sem empresa e lista os
+  conflitos como `WARN` para decisão manual.
+- Acesso (`project_board_access_source`): admin, membro, gestor da raiz (só
+  leitura nas equipes), acesso por empresa e **executivo autorizado**. Ver não
+  é gerenciar: escrita exige papel de gestor/colaborador no próprio quadro
+  (`project_can_manage_board`, `project_can_contribute_internal_ticket`,
+  `can_edit_ticket` para tickets internos). Frentes restritas continuam visíveis
+  só para membros da frente, gestores do mesmo quadro e admins.
+- Executivo: tabela `organization_executive_access(organization_id,user_id)`
+  (schema.sql, upgrade.php e `ensure_organization_executive_access_table()`).
+  Vale apenas para agentes ativos que ainda pertencem à empresa (concessão ∩
+  vínculo). Concedido pelo admin na página de organizações; dá leitura de
+  todos os projetos e equipes da empresa e da visão da empresa, nunca de outra.
+- Horas por hierarquia: `project_hierarchy_time_totals($user, 'team'|'project'|
+  'organization', $id, $periodo, $group_by)` lê só `time_ledger_totals`. A
+  linha de suporte da visão da empresa respeita o `ticket_scope` do leitor e a
+  empresa. Painel do quadro, "Por equipe", visão da empresa, painel, página de
+  trabalho, usuários, organizações e relatórios internos usam o leitor
+  canônico; horas card-only entram uma única vez. Teste de contrato:
+  `tests/f03-no-direct-time-sql-contract-test.php`.
+- Relatórios internos: filtro "Projeto ou equipe" (raiz inclui as equipes).
+  Ajustes de relatório não movem horas de projeto para outro ticket.
 
 ## 4. Fases
 

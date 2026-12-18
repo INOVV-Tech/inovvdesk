@@ -37,7 +37,7 @@ $choose = ['' => t('Select')];
         $submit(t('Save project')); ?>
     </details>
 
-    <?php $section('access', t('Team & access'), 'users'); ?>
+    <?php $section('access', t('Members & access'), 'users'); ?>
         <?php $settings_form('role'); ?>
         <h3><?= e(t('Project roles')) ?></h3>
         <?php

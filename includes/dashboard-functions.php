@@ -245,51 +245,31 @@ function get_dashboard_data($user, $tags = [])
     $team_members_time = [];
 
     if (function_exists('ticket_time_table_exists') && ticket_time_table_exists() && $is_staff) {
-        $dur = function_exists('sql_timer_duration_minutes') ? sql_timer_duration_minutes() : 'duration_minutes';
-        $time_scope = project_time_scope_sql('tte', 't', $user);
-        $my_time = db_fetch_one("
-            SELECT
-                SUM(CASE WHEN DATE(started_at) = CURDATE() THEN ({$dur}) ELSE 0 END) as today,
-                SUM(CASE WHEN started_at >= ? AND started_at <= ? THEN ({$dur}) ELSE 0 END) as week,
-                SUM(CASE WHEN started_at >= ? AND started_at <= ? THEN ({$dur}) ELSE 0 END) as month
-            FROM ticket_time_entries tte JOIN tickets t ON t.id=tte.ticket_id
-            WHERE tte.user_id = ? AND $time_scope
-        ", [$week_start, $week_end, $month_start, $month_end, $user['id']]);
-
-        $my_time_today = (int) ($my_time['today'] ?? 0);
-        $my_time_week = (int) ($my_time['week'] ?? 0);
-        $my_time_month = (int) ($my_time['month'] ?? 0);
+        // Canonical reader (contract v1): card-only work counts; staff filtering happens on the users list.
+        $windows = ['today' => [date('Y-m-d 00:00:00'), date('Y-m-d 23:59:59')], 'week' => [$week_start, $week_end], 'month' => [$month_start, $month_end]];
+        $my_time = time_window_minutes($user, ['user_ids' => [(int) $user['id']]], $windows);
+        $my_time_today = $my_time['today'];
+        $my_time_week = $my_time['week'];
+        $my_time_month = $my_time['month'];
 
         if ($is_admin) {
-            $dur_tte = function_exists('sql_timer_duration_minutes') ? sql_timer_duration_minutes('tte.') : 'tte.duration_minutes';
-            $team_time = db_fetch_one("
-                SELECT
-                    SUM(CASE WHEN DATE(tte.started_at) = CURDATE() THEN ({$dur_tte}) ELSE 0 END) as today,
-                    SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$dur_tte}) ELSE 0 END) as week,
-                    SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$dur_tte}) ELSE 0 END) as month
-                FROM ticket_time_entries tte
-                JOIN users u ON u.id = tte.user_id
-                WHERE u.role IN ('agent', 'admin')
-            ", [$week_start, $week_end, $month_start, $month_end]);
-
-            $team_time_today = (int) ($team_time['today'] ?? 0);
-            $team_time_week = (int) ($team_time['week'] ?? 0);
-            $team_time_month = (int) ($team_time['month'] ?? 0);
+            $staff = db_fetch_all("SELECT id, first_name, last_name, role, avatar, is_active, deleted_at FROM users WHERE role IN ('agent', 'admin')");
+            $by_user = time_window_minutes($user, ['user_ids' => array_map('intval', array_column($staff, 'id'))], $windows, true);
+            $team_time_today = array_sum($by_user['today']);
+            $team_time_week = array_sum($by_user['week']);
+            $team_time_month = array_sum($by_user['month']);
 
             // Per-member breakdown
-            $team_members_time = db_fetch_all("
-                SELECT
-                    u.id, u.first_name, u.last_name, u.role, u.avatar,
-                    COALESCE(SUM(CASE WHEN DATE(tte.started_at) = CURDATE() THEN ({$dur_tte}) ELSE 0 END), 0) as today_mins,
-                    COALESCE(SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$dur_tte}) ELSE 0 END), 0) as week_mins,
-                    COALESCE(SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$dur_tte}) ELSE 0 END), 0) as month_mins
-                FROM users u
-                LEFT JOIN ticket_time_entries tte ON tte.user_id = u.id
-                WHERE u.role IN ('agent', 'admin') AND u.is_active = 1
-                  AND (u.deleted_at IS NULL)
-                GROUP BY u.id
-                ORDER BY month_mins DESC
-            ", [$week_start, $week_end, $month_start, $month_end]);
+            foreach ($staff as $member) {
+                if ((int) $member['is_active'] !== 1 || $member['deleted_at'] !== null) {
+                    continue;
+                }
+                $member_id = (int) $member['id'];
+                $team_members_time[] = ['id' => $member_id, 'first_name' => $member['first_name'], 'last_name' => $member['last_name'],
+                    'role' => $member['role'], 'avatar' => $member['avatar'], 'today_mins' => $by_user['today'][$member_id] ?? 0,
+                    'week_mins' => $by_user['week'][$member_id] ?? 0, 'month_mins' => $by_user['month'][$member_id] ?? 0];
+            }
+            usort($team_members_time, static fn($a, $b) => $b['month_mins'] <=> $a['month_mins']);
         }
     }
 
@@ -540,7 +520,7 @@ function get_dashboard_data($user, $tags = [])
         'new_tickets' => t('New tickets'),
         'deadlines' => t('Deadlines'),
         'my_time' => t('My Time'),
-        'team_time' => t('Team'),
+        'team_time' => t('Staff'),
         'focus' => $is_admin ? t('Recent tickets') : ($is_staff ? t('Assigned to you') : t('Your recent tickets')),
         'timers' => t('Active Timers'),
         'recent' => t('Your recent tickets'),

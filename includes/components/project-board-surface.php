@@ -29,7 +29,7 @@ function project_render_board_grid(array $boards, array $organizations = [], arr
     <div data-project-grid>
     <?php foreach ($groups as $company => $company_boards): ?>
         <section data-project-company class="mb-4">
-            <h2 class="text-base font-semibold mb-2"><?= e($names[$company] ?? t('Without a company')) ?></h2>
+            <h2 class="text-base font-semibold mb-2"><?php if ($company): ?><a href="<?= e(url('projects', ['organization_id' => $company])) ?>"><?= e($names[$company] ?? t('Without a company')) ?></a><?php else: ?><?= e(t('Without a company')) ?><?php endif; ?></h2>
             <div class="projects-grid">
                 <?php foreach ($company_boards as $board) {
                     project_render_board_grid_card($board, false, $next[$board['id']] ?? null);
@@ -62,6 +62,61 @@ function project_render_board_grid(array $boards, array $organizations = [], arr
     <?php endif;
 }
 
+/** Company overview: the reader's boards of one company; the company name only when something of it is visible. */
+function project_render_company_overview(array $overview): void
+{
+    $counts = static fn(array $stats): string => t('Open cards') . ' ' . (int) ($stats['open_cards'] ?? 0) . ' · ' . t('Done') . ' ' . (int) ($stats['done_cards'] ?? 0);
+    $totals = $overview['totals'];
+    ?>
+    <div data-company-overview>
+        <?php if ($overview['management']): ?>
+        <header class="mb-4" data-overview-management data-overview-projects="<?= (int) $totals['projects'] ?>" data-overview-teams="<?= (int) $totals['teams'] ?>"
+                data-overview-open-cards="<?= (int) $totals['open_cards'] ?>" data-overview-done-cards="<?= (int) $totals['done_cards'] ?>"
+                data-overview-overdue="<?= (int) $totals['overdue'] ?>" data-overview-blockers="<?= (int) $totals['blockers'] ?>">
+            <p class="projects-overview-kicker"><?= e(t('Company overview')) ?></p>
+            <h2 class="text-base font-semibold mb-2"><?= e($overview['organization']['name']) ?></h2>
+            <p><?= e(t('Projects')) ?> <?= (int) $totals['projects'] ?> · <?= e(t('Teams')) ?> <?= (int) $totals['teams'] ?> · <?= e($counts($totals)) ?>
+                · <?= e(t('Overdue deliveries')) ?> <?= (int) $totals['overdue'] ?> · <?= e(t('Blockers')) ?> <?= (int) $totals['blockers'] ?></p>
+            <small><?= e(t('Counts include only cards you can access.')) ?></small>
+            <?php if ($overview['hours'] !== null): $hours = $overview['hours']; ?>
+            <div data-overview-hours="<?= (int) $hours['minutes'] ?>">
+                <p><?= e(t('Company hours')) ?> · <?= (int) $hours['minutes'] ?> min</p>
+                <ul><?php foreach ($hours['rows'] as $row): ?>
+                    <?php if ($row['project_id'] === null): ?>
+                    <li><?= e(t('Support and other')) ?> · <span data-overview-hours-support><?= (int) $row['minutes'] ?></span> min</li>
+                    <?php else: $name = $overview['boards'][$row['project_id']]['name'] ?? (project_board_get($row['project_id'])['name'] ?? ''); ?>
+                    <li><?= e($name) ?> · <span data-overview-hours-project="<?= (int) $row['project_id'] ?>"><?= (int) $row['minutes'] ?></span> min</li>
+                    <?php endif; ?>
+                <?php endforeach; ?></ul>
+                <small><?= e(t('Totals include only hours you can access.')) ?></small>
+            </div>
+            <?php endif; ?>
+        </header>
+        <?php elseif ($overview['roots']): ?>
+        <h2 class="text-base font-semibold mb-2"><?= e($overview['organization']['name']) ?></h2>
+        <?php endif; ?>
+        <?php if (!$overview['roots']): ?>
+        <p class="projects-empty-text"><?= e(t('No projects yet')) ?></p>
+        <?php endif; ?>
+        <ul class="project-children-list">
+            <?php foreach ($overview['roots'] as $root): ?>
+            <li data-overview-board="<?= (int) $root['id'] ?>">
+                <div>
+                    <a class="project-child-link" href="<?= e(project_board_url($root)) ?>"><?= e($root['name']) ?></a>
+                    <small><?= e($counts($root['stats'])) ?></small>
+                    <?php foreach ($root['teams'] as $team): ?>
+                    <small data-overview-board="<?= (int) $team['id'] ?>"><?= e(t('Team')) ?> ·
+                        <a href="<?= e(project_board_url($team)) ?>"><?= e($team['name']) ?></a> · <?= e($counts($team['stats'])) ?></small>
+                    <?php endforeach; ?>
+                </div>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+        <a class="project-board-back" href="<?= e(url('projects')) ?>"><?= e(t('Projects')) ?></a>
+    </div>
+    <?php
+}
+
 function project_render_board_grid_card(array $board, bool $is_archived = false, ?array $next = null): void
 {
     $board_name = project_board_label($board);
@@ -78,9 +133,9 @@ function project_render_board_grid_card(array $board, bool $is_archived = false,
         <a href="<?php echo e($board_url); ?>" class="project-board-card-body" title="<?php echo e($board_name); ?>">
             <strong class="project-board-card-name"><?php echo e($board_name); ?></strong>
             <?php if (!empty($board['visible_child_count'])): ?>
-                <small><?= e(t('Subprojects')) ?> (<?= (int) $board['visible_child_count'] ?>)</small>
+                <small><?= e(t('Teams')) ?> (<?= (int) $board['visible_child_count'] ?>)</small>
             <?php elseif (!empty($board['parent_board_id'])): ?>
-                <small><?= e(t('Subproject')) ?></small>
+                <small><?= e(t('Team')) ?></small>
             <?php endif; ?>
             <?php if (trim((string) ($board['description'] ?? '')) !== ''): ?>
                 <span class="project-board-card-description"><?php echo e($board['description']); ?></span>
@@ -89,7 +144,7 @@ function project_render_board_grid_card(array $board, bool $is_archived = false,
         <?php if (!empty($board['workspace_enabled']) && !$is_archived) {
             project_render_next_delivery($board_id, $next, false, true);
         } ?>
-        <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
+        <?php if (project_can_manage_board($board)): ?>
         <details class="project-board-card-actions">
             <summary aria-label="<?= e(t('Actions') . ' · ' . $board_name) ?>">•••</summary>
             <div class="project-action-list">
@@ -165,7 +220,7 @@ function project_render_board_header(array $board, ?array $parent = null): void
                 <p class="project-board-description"><?php echo e($board['description']); ?></p>
             <?php endif; ?>
         </div>
-        <?php if (empty($board['workspace_enabled']) || project_can_manage_board($board)): ?>
+        <?php if (project_can_manage_board($board)): ?>
         <div class="project-board-head-actions">
             <button type="button" class="fd-button fd-button--secondary fd-button--sm"
                     data-project-action="board-open-edit" data-project-board-id="<?php echo $board_id; ?>">
@@ -278,11 +333,13 @@ function project_render_archived_column(array $archived_cards, bool $can_execute
 
 function project_render_board(array $lists, array $cards_by_list, string $role = 'manager'): void
 {
+    // Pilot boards complete cards only by moving them into the final column (F01 R5).
+    $pilot = $lists && !empty(project_board_get((int) ($lists[0]['board_id'] ?? 0))['workspace_enabled']);
     ?>
     <div class="project-board-wrapper" data-project-board-scope>
         <div class="project-board">
             <?php foreach ($lists as $list): ?>
-                <?php project_render_project_column($list, $cards_by_list[(int) ($list['id'] ?? 0)] ?? [], $role); ?>
+                <?php project_render_project_column($list, $cards_by_list[(int) ($list['id'] ?? 0)] ?? [], $role, $pilot && !empty($list['is_done'])); ?>
             <?php endforeach; ?>
 
             <?php if ($role === 'manager'): ?>
@@ -306,7 +363,7 @@ function project_render_board(array $lists, array $cards_by_list, string $role =
     <?php
 }
 
-function project_render_project_column(array $list, array $cards, string $role = 'manager'): void
+function project_render_project_column(array $list, array $cards, string $role = 'manager', bool $final = false): void
 {
     $list_id = (int) ($list['id'] ?? 0);
     ?>
@@ -335,7 +392,7 @@ function project_render_project_column(array $list, array $cards, string $role =
                 <?php project_render_project_card($card, false, $role !== 'viewer'); ?>
             <?php endforeach; ?>
         </div>
-        <?php if ($role !== 'viewer'): ?>
+        <?php if ($role !== 'viewer' && !$final): ?>
         <div class="project-card-composer">
             <button type="button" class="project-card-composer-open fd-button fd-button--secondary fd-button--sm w-full"
                     data-project-action="card-open-create" data-project-list-id="<?php echo $list_id; ?>">

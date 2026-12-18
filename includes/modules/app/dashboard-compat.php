@@ -77,50 +77,10 @@ function dashboard_selected_agent_activity(int $selected_agent_id, bool $can_vie
         return dashboard_empty_agent_activity($selected_agent_id);
     }
 
-    $dur_expr = function_exists('sql_timer_duration_minutes') ? sql_timer_duration_minutes('tte.') : 'tte.duration_minutes';
-    $scope = project_time_scope_sql('tte', 't', project_origin_reader());
-    $ticket_params = [$selected_agent_id];
-    $ticket_tenant_filter = dashboard_legacy_tenant_filter('tickets', 't', $ticket_params);
-    $entries = db_fetch_all("
-        SELECT
-            tte.id,
-            tte.ticket_id,
-            tte.started_at,
-            tte.ended_at,
-            tte.duration_minutes,
-            tte.summary,
-            tte.is_billable,
-            " . (function_exists('time_entry_source_column_exists') && time_entry_source_column_exists() ? 'tte.source' : "'manual' AS source") . ",
-            {$dur_expr} AS actual_minutes,
-            t.title AS ticket_title,
-            t.hash AS ticket_hash,
-            s.name AS status_name
-        FROM ticket_time_entries tte
-        JOIN tickets t ON t.id = tte.ticket_id
-        LEFT JOIN statuses s ON s.id = t.status_id
-        WHERE tte.user_id = ? AND $scope
-          AND tte.started_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-          {$ticket_tenant_filter}
-        ORDER BY tte.started_at DESC
-        LIMIT 20
-    ", $ticket_params);
-
-    $week_start = date('Y-m-d 00:00:00', strtotime('monday this week'));
-    $week_end = date('Y-m-d 23:59:59', strtotime('sunday this week'));
-    $month_start = date('Y-m-01 00:00:00');
-    $month_end = date('Y-m-t 23:59:59');
-    $totals_params = [$week_start, $week_end, $month_start, $month_end, $selected_agent_id];
-    $totals_tenant_filter = dashboard_legacy_tenant_filter('tickets', 't', $totals_params);
-    $totals = db_fetch_one("
-        SELECT
-            SUM(CASE WHEN DATE(tte.started_at) = CURDATE() THEN ({$dur_expr}) ELSE 0 END) AS today,
-            SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$dur_expr}) ELSE 0 END) AS week,
-            SUM(CASE WHEN tte.started_at >= ? AND tte.started_at <= ? THEN ({$dur_expr}) ELSE 0 END) AS month
-        FROM ticket_time_entries tte
-        JOIN tickets t ON t.id = tte.ticket_id
-        WHERE tte.user_id = ? AND $scope
-          {$totals_tenant_filter}
-    ", $totals_params);
+    // Canonical reader (contract v1), authorized for the viewer; card-only work counts.
+    $entries = time_entries_display(project_origin_reader(), ['user_ids' => [$selected_agent_id],
+        'started_from' => date('Y-m-d H:i:s', strtotime('-30 days'))], 20);
+    $totals = time_window_minutes(project_origin_reader(), ['user_ids' => [$selected_agent_id]], time_calendar_windows());
 
     return [
         'selected_agent_id' => $selected_agent_id,

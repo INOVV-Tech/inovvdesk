@@ -3,14 +3,15 @@
 function project_workspace_role(array $board, ?array $user = null): ?string
 {
     $user = $user ?? current_user();
-    if (!project_can_view_board($board, $user)) {
+    $source = project_board_access_source($board, $user);
+    if ($source === null) {
         return null;
     }
-    if ($user['role'] === 'admin') {
+    if ($source === 'admin') {
         return 'manager';
     }
     if (empty($board['workspace_enabled'])) {
-        return 'manager';
+        return in_array($source, ['member', 'company'], true) ? 'manager' : 'viewer';
     }
     $member = db_fetch_one('SELECT project_role FROM project_board_members WHERE board_id=? AND user_id=?', [$board['id'], $user['id']]);
     return $member['project_role'] ?? 'viewer';
@@ -37,6 +38,10 @@ function project_board_scope_sql(string $board, array $user): string
             $root = $children_supported ? "$board.parent_board_id IS NULL AND " : '';
             $scope .= " OR ($root$board.organization_id IN (" . implode(',', array_map('intval', $organizations)) . '))';
         }
+    }
+    $executive = project_executive_organization_ids($user);
+    if ($executive && project_board_organization_column_exists()) {
+        $scope .= " OR $board.organization_id IN (" . implode(',', array_map('intval', $executive)) . ')';
     }
     return '(' . $scope . ')';
 }
@@ -139,15 +144,120 @@ function project_workspace_card_blockers(int $card_id): array
         WHERE k.card_id=? ORDER BY k.started_at DESC,k.id DESC", [$card_id]);
 }
 
+/**
+ * Members, open/done cards, overdue open deliveries and active blockers per
+ * board, in one query. Cards and blockers follow the reader's front scope;
+ * callers supply only boards the reader can view.
+ */
+function project_board_stats(array $board_ids, array $user): array
+{
+    $board_ids = array_values(array_filter(array_map('intval', $board_ids)));
+    if (!$board_ids) {
+        return [];
+    }
+    $fronts = project_front_scope_sql('c.board_id', 'c.front_id', $user);
+    $archived = project_card_archived_column_exists() ? ' AND c.is_archived=0' : '';
+    $cards = "SELECT COUNT(*) FROM project_cards c JOIN project_lists l ON l.id=c.list_id WHERE c.board_id=b.id$archived AND $fronts AND l.is_done=";
+    $rows = db_fetch_all("SELECT b.id, (SELECT COUNT(*) FROM project_board_members m WHERE m.board_id=b.id) AS members,
+        ($cards 0) AS open_cards, ($cards 1) AS done_cards,
+        (SELECT COUNT(*) FROM project_deliveries d WHERE d.board_id=b.id AND d.status='open' AND d.due_date<CURDATE()) AS overdue,
+        (SELECT COUNT(*) FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
+         WHERE c.board_id=b.id AND k.resolved_at IS NULL AND $fronts) AS blockers
+        FROM project_boards b WHERE b.id IN (" . implode(',', $board_ids) . ')');
+    return array_column(array_map(static fn($row) => array_map('intval', $row), $rows), null, 'id');
+}
+
 function project_workspace_children(int $board_id, array $user): array
 {
     $scope = project_board_scope_sql('b', $user);
-    $fronts = project_front_scope_sql('c.board_id', 'c.front_id', $user);
-    return db_fetch_all("SELECT b.id, b.name, CONCAT_WS(' ',u.first_name,u.last_name) AS lead_name,
-        (SELECT COUNT(*) FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
-         WHERE c.board_id=b.id AND k.resolved_at IS NULL AND $fronts) AS blockers
+    $children = db_fetch_all("SELECT b.id, b.name, CONCAT_WS(' ',u.first_name,u.last_name) AS lead_name
         FROM project_boards b LEFT JOIN users u ON u.id=b.manager_id
         WHERE b.parent_board_id=? AND b.is_archived=0 AND $scope ORDER BY b.name,b.id", [$board_id]);
+    $stats = project_board_stats(array_column($children, 'id'), $user);
+    foreach ($children as &$child) {
+        $child += $stats[(int) $child['id']] ?? [];
+    }
+    return $children;
+}
+
+/**
+ * I-ORG: a team always has its root's company. A root receives a company once
+ * (NULL->X) and its teams follow in the caller's transaction; any other change
+ * is a 409. The caller holds the board lock.
+ */
+function project_hierarchy_set_org(array $locked, ?int $organization_id): void
+{
+    $organization_id = $organization_id ?: null;
+    if (!empty($locked['parent_board_id'])) {
+        $root = db_fetch_one('SELECT organization_id FROM project_boards WHERE id=?', [$locked['parent_board_id']]);
+        if ((int) ($root['organization_id'] ?? 0) !== (int) $organization_id) {
+            throw new DomainException(t('Project access changed.'), 409);
+        }
+        return;
+    }
+    if (!empty($locked['organization_id'])) {
+        if ((int) $locked['organization_id'] !== (int) $organization_id) {
+            throw new DomainException(t('Project access changed.'), 409);
+        }
+        return;
+    }
+    if ($organization_id === null) {
+        return;
+    }
+    // Legacy teams with another company need a human decision (see project_hierarchy_org_repair()).
+    if (db_fetch_one('SELECT 1 FROM project_boards WHERE parent_board_id=? AND organization_id IS NOT NULL AND organization_id<>? LIMIT 1',
+            [$locked['id'], $organization_id])) {
+        throw new DomainException(t('Project access changed.'), 409);
+    }
+    db_query('UPDATE project_boards SET organization_id=? WHERE parent_board_id=? AND organization_id IS NULL', [$organization_id, $locked['id']]);
+}
+
+/** Fills teams without company from their root; reports the remaining divergent teams without changing them. Idempotent. */
+function project_hierarchy_org_repair(): array
+{
+    if (!project_parent_column_exists() || !project_board_organization_column_exists()) {
+        return ['fixed' => 0, 'conflicts' => []];
+    }
+    $fixed = db_query('UPDATE project_boards c JOIN project_boards r ON r.id=c.parent_board_id
+        SET c.organization_id=r.organization_id WHERE c.organization_id IS NULL AND r.organization_id IS NOT NULL')->rowCount();
+    $conflicts = db_fetch_all('SELECT c.id FROM project_boards c JOIN project_boards r ON r.id=c.parent_board_id
+        WHERE NOT (c.organization_id <=> r.organization_id) ORDER BY c.id');
+    return ['fixed' => (int) $fixed, 'conflicts' => array_map('intval', array_column($conflicts, 'id'))];
+}
+
+function project_board_root_id(array $board): int
+{
+    return (int) ($board['parent_board_id'] ?? 0) ?: (int) ($board['id'] ?? 0);
+}
+
+/** Root first, then its teams by name. Pure read; callers authorize. */
+function project_board_tree(int $root_id): array
+{
+    return db_fetch_all('SELECT * FROM project_boards WHERE id=? OR parent_board_id=? ORDER BY parent_board_id IS NOT NULL, name, id',
+        [$root_id, $root_id]);
+}
+
+/**
+ * Board ids of a team, a project (root + teams) or a company, narrowed to the
+ * boards the user can view. Expansion never grants access.
+ */
+function project_hierarchy_board_ids(array $user, string $level, int $id, bool $include_archived = true): array
+{
+    if ($level === 'team') {
+        $where = 'b.id=?';
+    } elseif ($level === 'project') {
+        $board = project_board_get($id);
+        $id = $board ? project_board_root_id($board) : 0;
+        $where = '(b.id=? OR b.parent_board_id=?)';
+    } elseif ($level === 'organization') {
+        $where = 'b.organization_id=?';
+    } else {
+        throw new InvalidArgumentException('Unknown hierarchy level.');
+    }
+    $params = array_fill(0, substr_count($where, '?'), $id);
+    $archived = $include_archived ? '' : ' AND b.is_archived=0';
+    return array_map('intval', array_column(db_fetch_all("SELECT b.id FROM project_boards b WHERE $where$archived AND "
+        . project_board_scope_sql('b', $user) . ' ORDER BY b.parent_board_id IS NOT NULL, b.name, b.id', $params), 'id'));
 }
 
 function project_workspace_people(): array
@@ -160,7 +270,7 @@ function project_workspace_staff(int $user_id): array
 {
     $user = get_user($user_id);
     if (!$user || empty($user['is_active']) || !project_is_staff_user($user)) {
-        throw new InvalidArgumentException(t('Select a team member.'));
+        throw new InvalidArgumentException(t('Select a person.'));
     }
     return $user;
 }
@@ -223,11 +333,11 @@ function project_workspace_text(array $input, string $field): string
 function project_workspace_create_child(array $root, array $actor, array $input): void
 {
     if (!empty($root['parent_board_id']) || !empty($root['is_archived'])) {
-        throw new DomainException(t('Only an active root project can have subprojects.'), 409);
+        throw new DomainException(t('Only an active root project can have teams.'), 409);
     }
     $lead = project_workspace_staff((int) ($input['manager_id'] ?? 0));
     $members = $input['member_ids'] ?? [];
-    if (!is_array($members)) throw new InvalidArgumentException(t('Select a team member.'));
+    if (!is_array($members)) throw new InvalidArgumentException(t('Select a person.'));
     $child = (int) db_insert('project_boards', [
         'parent_board_id' => $root['id'],
         'organization_id' => $root['organization_id'],
@@ -296,6 +406,7 @@ function project_workspace_save(array $board, array $user, array $input, array $
                     || ($organization && !db_fetch_one('SELECT 1 FROM organizations WHERE id=? AND is_active=1', [$organization]))) {
                     throw new InvalidArgumentException(t('Invalid company.'));
                 }
+                project_hierarchy_set_org($locked, $organization);
                 project_workspace_set_final($id, (int) ($input['final_list_id'] ?? 0));
                 foreach ($input['roles'] ?? [] as $member => $local_role) {
                     if ($local_role !== '') {
@@ -323,6 +434,7 @@ function project_workspace_save(array $board, array $user, array $input, array $
                         throw new DomainException(t('Project access changed.'),409);
                     }
                     if (!can_user_use_organization($company, $user)) throw new DomainException(t('Access denied.'),403);
+                    project_hierarchy_set_org($locked, $company);
                     $values['organization_id'] = $company ?: null;
                 }
                 if (isset($input['manager_id'])) {
