@@ -168,6 +168,15 @@ test('@f01-lc-support-reuse an external support ticket is reused with its status
   expect(ticketOf(f)).toEqual([s]);
   expect(scalar('SELECT status_id FROM tickets WHERE id=' + s)).toBe(status);
   expect(history(f)).toEqual([s]);
+  // A6/REQ-3: a ticket rate sync keeps card-origin rows at their write-time rate; support rows still sync.
+  await ok(f.writer.post('app-log-time', { ticket_id: s, duration_minutes: 5 }));
+  const cardRates = () => dbQuery('SELECT id,billable_rate FROM ticket_time_entries WHERE project_card_id=' + f.id + ' ORDER BY id');
+  const before = cardRates();
+  expect(run(f.adminId, 'ensure_ticket_custom_billable_rate_column()').ok).toBe(true);
+  dbQuery('UPDATE tickets SET custom_billable_rate=432.10 WHERE id=' + s);
+  expect(run(f.adminId, 'sync_ticket_time_entry_billable_rates(' + s + ')').ok).toBe(true);
+  expect(cardRates()).toBe(before);
+  expect(scalar('SELECT billable_rate FROM ticket_time_entries WHERE project_card_id IS NULL AND ticket_id=' + s)).toBe('432.10');
 });
 
 test('@f01-lc-support-refused an unusable support link refuses the completion and writes nothing (UC-6)', async () => {

@@ -357,7 +357,9 @@ function sync_ticket_time_entry_billable_rates(int $ticket_id): bool {
     }
 
     try {
-        $entries = db_fetch_all("SELECT id, user_id FROM ticket_time_entries WHERE ticket_id = ? AND is_billable = 1", [$ticket_id]);
+        // Card-origin rows keep their write-time rate snapshot through association (A6); only support rows sync.
+        $support_only = project_origin_schema_available('ticket_time_entries') ? ' AND project_card_id IS NULL' : '';
+        $entries = db_fetch_all("SELECT id, user_id FROM ticket_time_entries WHERE ticket_id = ? AND is_billable = 1$support_only", [$ticket_id]);
         foreach ($entries as $entry) {
             db_update('ticket_time_entries', [
                 'billable_rate' => get_ticket_effective_billable_rate($ticket_id, (int) $entry['user_id'])
