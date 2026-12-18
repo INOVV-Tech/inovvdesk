@@ -27,56 +27,80 @@ function project_can_manage(?array $user = null): bool
 }
 
 /**
- * Per-board visibility: admins bypass membership; agents must be members —
- * unless they hold the can_view_all_company_projects permission, in which
- * case every board linked to one of their companies is visible too.
+ * Where a staff user's read access to a board comes from; null means none.
+ * admin: global. member: explicit board row. root_manager: manager of the
+ * team's root (read-only on the team). company: can_view_all_company_projects
+ * on a root of one of the user's companies. project_board_scope_sql() is the
+ * SQL twin and must grant the same boards.
  */
-function project_can_view_board(?array $board, ?array $user = null): bool
+function project_board_access_source(?array $board, ?array $user = null): ?string
 {
     $user = $user ?? (function_exists('current_user') ? current_user() : null);
     if (!$board || !project_is_staff_user($user)) {
-        return false;
+        return null;
     }
     if (in_array((string) ($user['role'] ?? ''), ['admin'], true)) {
-        return true;
+        return 'admin';
     }
 
     $board_id = (int) ($board['id'] ?? 0);
+    $user_id = (int) ($user['id'] ?? 0);
     if ($board_id <= 0) {
-        return false;
+        return null;
+    }
+    if (project_board_is_member($board_id, $user_id)) {
+        return 'member';
     }
 
     if (!empty($board['parent_board_id'])) {
-        return project_board_is_member($board_id, (int) $user['id'])
-            || (bool) db_fetch_one("SELECT 1 FROM project_board_members WHERE board_id=? AND user_id=? AND project_role='manager'",
-                [$board['parent_board_id'], $user['id']]);
-    }
-
-    if (function_exists('project_board_organization_column_exists')
+        if (db_fetch_one("SELECT 1 FROM project_board_members WHERE board_id=? AND user_id=? AND project_role='manager'",
+                [$board['parent_board_id'], $user_id])) {
+            return 'root_manager';
+        }
+    } elseif (function_exists('project_board_organization_column_exists')
         && project_board_organization_column_exists()
         && function_exists('can_view_all_company_projects')
         && can_view_all_company_projects($user)) {
         $board_organization_id = (int) ($board['organization_id'] ?? 0);
         if ($board_organization_id > 0
             && function_exists('get_user_organization_ids')
-            && in_array($board_organization_id, get_user_organization_ids((int) ($user['id'] ?? 0)), true)) {
-            return true;
+            && in_array($board_organization_id, get_user_organization_ids($user_id), true)) {
+            return 'company';
         }
     }
 
-    return project_board_is_member($board_id, (int) ($user['id'] ?? 0));
+    return null;
 }
 
 /**
- * Per-board management: same gate as visibility for staff (agents manage
- * boards they are members of; admins manage everything).
+ * Per-board visibility: admins bypass membership; agents need a membership,
+ * a manager role on the team's root, or company-wide project access.
+ */
+function project_can_view_board(?array $board, ?array $user = null): bool
+{
+    return project_board_access_source($board, $user) !== null;
+}
+
+/**
+ * Per-board management follows the board role (legacy boards: members and
+ * company access manage; read-only grants never do).
  */
 function project_can_manage_board(?array $board, ?array $user = null): bool
 {
-    if (!project_can_view_board($board, $user)) {
-        return false;
-    }
-    return empty($board['workspace_enabled']) || project_workspace_role($board, $user) === 'manager';
+    return $board !== null && project_workspace_role($board, $user) === 'manager';
+}
+
+/**
+ * Writing a project_internal ticket (edit, participants, time) needs a
+ * contributor or manager role on its board and read access to its front.
+ * Reading the board alone never grants it (D03).
+ */
+function project_can_contribute_internal_ticket(array $ticket, array $user): bool
+{
+    $board = project_board_get((int) ($ticket['project_id'] ?? 0));
+    return $board !== null
+        && in_array(project_workspace_role($board, $user), ['manager', 'contributor'], true)
+        && project_can_read_front($board, (int) ($ticket['front_id_at_entry'] ?? 0) ?: null, $user);
 }
 
 /**

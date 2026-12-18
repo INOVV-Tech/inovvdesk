@@ -71,7 +71,7 @@ test('V3 company-access auto-membership: compact JSON joins, whitespace JSON fai
   expect(count(`project_board_members WHERE board_id=${board} AND user_id=${spaced.id}`)).toBe(0);
 });
 
-test('V4 internal-ticket writes follow read access (root manager on team, viewer, company access)', async () => {
+test('V4 internal-ticket writes no longer follow read access (root manager on team, viewer, company access)', async () => {
   const f = fixture();
   const lead = f.user();
   language([f.manager, f.viewer, f.agent, lead]);
@@ -89,9 +89,10 @@ test('V4 internal-ticket writes follow read access (root manager on team, viewer
   const writes = [[manager, teamTicket], [await crew.as(f.viewer), rootTicket], [await crew.as(f.agent), rootTicket]];
   for (const [s, ticket] of writes) {
     const r = await ticketApi(s, 'quick-subject', { ticket_id: String(ticket), title: f.name + ' edited ' + s.csrf.slice(0, 6) });
-    expect(r.status(), await r.text()).toBe(200);
+    expect(r.status(), await r.text()).toBe(403); // T04: read access no longer grants writes
   }
-  expect(scalar('SELECT title FROM tickets WHERE id=' + teamTicket)).toContain(' edited ');
+  expect(scalar('SELECT title FROM tickets WHERE id=' + teamTicket)).not.toContain(' edited ');
+  expect(scalar('SELECT title FROM tickets WHERE id=' + rootTicket)).not.toContain(' edited ');
 });
 
 test('V5 company access survives revocation of the flag (stale membership)', async () => {

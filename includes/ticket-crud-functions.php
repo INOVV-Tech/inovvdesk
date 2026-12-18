@@ -1069,6 +1069,11 @@ function can_edit_ticket($ticket, $user) {
         return true;
     }
 
+    // Reading a project board never implies writing its internal tickets (D03).
+    if (($ticket['audience'] ?? '') === 'project_internal') {
+        return project_can_contribute_internal_ticket($ticket, $user);
+    }
+
     if (($user['role'] ?? '') === 'agent') {
         return can_see_ticket($ticket, $user);
     }

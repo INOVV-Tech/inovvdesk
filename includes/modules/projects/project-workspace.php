@@ -3,14 +3,15 @@
 function project_workspace_role(array $board, ?array $user = null): ?string
 {
     $user = $user ?? current_user();
-    if (!project_can_view_board($board, $user)) {
+    $source = project_board_access_source($board, $user);
+    if ($source === null) {
         return null;
     }
-    if ($user['role'] === 'admin') {
+    if ($source === 'admin') {
         return 'manager';
     }
     if (empty($board['workspace_enabled'])) {
-        return 'manager';
+        return in_array($source, ['member', 'company'], true) ? 'manager' : 'viewer';
     }
     $member = db_fetch_one('SELECT project_role FROM project_board_members WHERE board_id=? AND user_id=?', [$board['id'], $user['id']]);
     return $member['project_role'] ?? 'viewer';
