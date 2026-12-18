@@ -94,6 +94,53 @@ project_card_attachments     (id, card_id→project_cards CASCADE, filename, ori
   `SHOW TABLES LIKE`) + DDL no `includes/schema.sql` (padrão `CREATE TABLE IF
   NOT EXISTS`).
 
+### Horas do projeto (ledger de tempo, wave 01)
+
+- `ticket_time_entries.ticket_id` é `NULL` apenas para horas de cartão lançadas
+  antes da conclusão (linha "card-only", origem `project_internal`). Na
+  conclusão, a mesma linha recebe o ticket por `UPDATE`; o `id` nunca muda.
+- Invariante de origem `chk_tte_origin`: suporte = `audience='support'`, sem
+  cartão e com ticket; projeto = `audience='project_internal'` com cartão e
+  projeto. `fk_tte_project_card` (RESTRICT) protege o cartão de origem.
+  `idx_time_project_started (project_id, started_at)` atende os relatórios.
+- Migração: `project_time_origin_migrate()` em `workspace-migration.php`,
+  chamada por `upgrade.php` e, de forma preguiçosa, por
+  `ensure_project_workspace_schema()` (marcador: `ticket_id` anulável). Só
+  expande o schema, não altera linhas existentes e é idempotente. Em MySQL
+  anterior a 8.0.16 o CHECK não é aplicado pelo banco: o upgrade mostra `WARN`
+  e a integridade fica com o gravador único e `time_entry_origin_violations()`.
+  Linhas com cartão inexistente impedem a FK: o upgrade mostra `WARN` com a
+  contagem e tenta de novo na próxima execução, sem apagar dados.
+- Contrato canônico (v1, `includes/time-ledger-functions.php`):
+  - Gravação: `time_entry_write($actor, $ticket_id, $user_id, $data, $origin)` é o
+    único INSERT. Origem nula deriva do ticket (ticket interno → cartão de
+    origem); origem de cartão exige ticket interno do mesmo cartão, ticket de
+    suporte vinculado ao cartão, ou nenhum ticket (linha card-only). Sem origem
+    válida: `TimeOriginRequired` (409). Chaves de `$data` fora da lista e
+    chaves de origem são recusadas.
+  - Leitura: `time_ledger_query($reader, $filter)` e
+    `time_ledger_totals($reader, $filter, $group_by)`. A autorização é sempre
+    aplicada (`project_time_scope_sql` + `project_time_ticket_scope_sql`, a
+    única regra de `ticket_scope`). Leitor nulo ou cliente vê só suporte e
+    precisa de `ticket_ids` ou `organization_ids`. Lista vazia devolve vazio.
+    Duração = `sql_timer_duration_minutes('e.')`; organização efetiva = empresa
+    do projeto para horas de projeto, do ticket para suporte. Cada linha conta
+    uma vez em qualquer agrupamento.
+  - Integridade: `time_entry_origin_violations()` (V1..V5 devem ser 0).
+- Execute `upgrade.php` antes de usar o piloto em bases grandes: a alteração
+  de `ticket_id` reconstrói a tabela.
+- Rollback:
+  1. Preferido: voltar só o código. O schema antigo continua compatível; o
+     código anterior ignora linhas card-only (joins com `tickets`).
+  2. Schema: só quando `SELECT COUNT(*) FROM ticket_time_entries WHERE
+     ticket_id IS NULL` for 0; caso contrário, interrompa e decida manualmente.
+     Remova `fk_tte_project_card`, `chk_tte_origin` (não existe em MySQL 5.7)
+     e a FK de `ticket_id` (nome em `information_schema.KEY_COLUMN_USAGE`);
+     execute `ALTER TABLE ticket_time_entries MODIFY ticket_id INT NOT NULL`;
+     recrie a FK de `ticket_id` com `ON DELETE CASCADE`.
+  3. Restaurar o backup do update (`rollback_update(..., true)`) perde o que
+     foi gravado depois do upgrade.
+
 ## 4. Fases
 
 ### Fase 0 — Fundação (feita)
