@@ -212,7 +212,7 @@ function api_project_board_delete()
             api_error('Project not found', 404);
         }
     } catch (DomainException $error) {
-        api_error($error->getMessage(), $error->getCode());
+        api_error($error->getMessage(), $error->getCode() ?: 400);
     }
 
     api_success();
@@ -265,7 +265,7 @@ function api_project_list_delete()
             api_error('List not found', 404);
         }
     } catch (DomainException $error) {
-        api_error($error->getMessage(), $error->getCode());
+        api_error($error->getMessage(), $error->getCode() ?: 400);
     }
 
     api_success();
@@ -336,7 +336,7 @@ function api_project_card_save()
     } catch (InvalidArgumentException $e) {
         api_error($e->getMessage());
     } catch (DomainException $e) {
-        api_error($e->getMessage(), $e->getCode());
+        api_error($e->getMessage(), $e->getCode() ?: 400);
     }
 }
 
@@ -357,7 +357,7 @@ function api_project_card_move()
         echo json_encode(['success'=>false,'completion_required'=>true,'error'=>$error->getMessage()]);
         exit;
     } catch (DomainException $error) {
-        api_error($error->getMessage(), $error->getCode());
+        api_error($error->getMessage(), $error->getCode() ?: 400);
     } catch (Throwable $error) {
         error_log('Project movement: ' . $error->getMessage());
         api_error(t('Could not save this work. Please try again.'),500);
@@ -382,7 +382,7 @@ function api_project_card_delete()
             api_error('Card not found', 404);
         }
     } catch (DomainException $error) {
-        api_error($error->getMessage(), $error->getCode());
+        api_error($error->getMessage(), $error->getCode() ?: 400);
     }
 
     api_success();
@@ -439,7 +439,7 @@ function api_project_confirm_card_work(string $action): void
     try {
         $result = project_card_confirm_work($action, get_json_input(), current_user());
     } catch (DomainException $error) {
-        api_error($error->getMessage(), $error->getCode());
+        api_error($error->getMessage(), $error->getCode() ?: 400);
     } catch (Throwable $error) {
         error_log('Project work confirmation: ' . $error->getMessage());
         api_error(t('Could not save this work. Please try again.'), 500);

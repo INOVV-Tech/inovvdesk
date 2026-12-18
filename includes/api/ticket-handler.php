@@ -830,8 +830,10 @@ function api_delete_time_entry() {
         api_error('Time entry not found', 404);
     }
 
-    $ticket = get_ticket($entry['ticket_id']);
-    if (!$ticket || !can_see_ticket($ticket, $user)) {
+    // Card-only work has no ticket: delete_time_entry applies project_can_correct_time to it.
+    $card_only = $entry['ticket_id'] === null && ($entry['audience'] ?? '') === 'project_internal';
+    $ticket = $card_only ? null : get_ticket($entry['ticket_id']);
+    if (!$card_only && (!$ticket || !can_see_ticket($ticket, $user))) {
         api_error('Forbidden', 403);
     }
     if (!is_admin() && (int)($entry['user_id'] ?? 0) !== (int)$user['id']) {
@@ -845,6 +847,10 @@ function api_delete_time_entry() {
         }
         api_success(['message' => t('Time entry deleted.')]);
     } else {
+        // A project_internal entry that still exists was refused by project_can_correct_time.
+        if (($entry['audience'] ?? 'support') === 'project_internal' && db_fetch_one('SELECT 1 FROM ticket_time_entries WHERE id = ?', [$entry_id])) {
+            api_error('Forbidden', 403);
+        }
         api_error(t('Failed to delete time entry.'), 500);
     }
 }
@@ -923,8 +929,9 @@ function api_quick_log_time() {
             'source'           => 'manual',
         ]);
         $pdo->commit();
-    } catch (DomainException $e) {
-        $pdo->rollBack();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$e instanceof DomainException) throw $e;
         api_error($e->getMessage(), $e->getCode() ?: 400);
     }
 
