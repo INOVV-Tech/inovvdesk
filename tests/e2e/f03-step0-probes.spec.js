@@ -7,6 +7,7 @@ const { fixture, enabled, activation, scalar, count, sql, dbQuery, php, boot, ac
 let crew;
 test.beforeEach(() => { crew = actors(); });
 test.afterEach(async () => { await crew.dispose(); });
+test.afterAll(() => require('./f03-fixtures').resetPilotData());
 
 test('V1 org propagation: root NULL->X, child self-assignment, admin activate X->Y', async () => {
   const f = fixture();

@@ -6,6 +6,7 @@ const { fixture, enabled, scalar, count, dbQuery, php, boot, phpAs, actors, lang
 let crew;
 test.beforeEach(() => { crew = actors(); });
 test.afterEach(async () => { await crew.dispose(); });
+test.afterAll(() => require('./f03-fixtures').resetPilotData());
 
 async function world() {
   const f = fixture();

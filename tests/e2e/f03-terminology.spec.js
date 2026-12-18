@@ -5,6 +5,7 @@ const { fixture, boardUrl, actors, language, root, team } = require('./f03-fixtu
 let crew;
 test.beforeEach(() => { crew = actors(); });
 test.afterEach(async () => { await crew.dispose(); });
+test.afterAll(() => require('./f03-fixtures').resetPilotData());
 
 test('team and staff labels follow the user language', async () => {
   const f = fixture();

@@ -6,6 +6,7 @@ const { fixture, enabled, activation, scalar, count, dbQuery, phpAs, actors, lan
 let crew;
 test.beforeEach(() => { crew = actors(); });
 test.afterEach(async () => { await crew.dispose(); });
+test.afterAll(() => require('./f03-fixtures').resetPilotData());
 
 const org = id => scalar('SELECT IFNULL(organization_id,0) FROM project_boards WHERE id=' + id);
 const snapshot = ids => scalar('SELECT GROUP_CONCAT(CONCAT_WS(":",id,IFNULL(organization_id,0),manager_id) ORDER BY id) FROM project_boards WHERE id IN (' + ids.join(',') + ')');

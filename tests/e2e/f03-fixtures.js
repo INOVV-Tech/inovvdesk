@@ -105,5 +105,13 @@ function divergentChildren(rootIds) {
     WHERE r.id IN (${rootIds.join(',')}) AND NOT (c.organization_id <=> r.organization_id)`);
 }
 
-module.exports = { ...pw, expect, boot, phpAs, language, actors, lists, member, root, team, card, restrictedFront,
+// project-workspace-access @pw001 needs an installation without pilot data and runs after the f03-* specs
+// (alphabetical order in the shared e2e database). Every F03 spec calls this in test.afterAll.
+function resetPilotData() {
+  dbQuery(`DELETE FROM project_blockers; DELETE FROM project_documents; DELETE FROM project_front_members;
+    UPDATE project_cards SET front_id=NULL, delivery_id=NULL WHERE front_id IS NOT NULL OR delivery_id IS NOT NULL;
+    DELETE FROM project_fronts; DELETE FROM project_deliveries; UPDATE project_boards SET workspace_enabled=0 WHERE workspace_enabled=1`);
+}
+
+module.exports = { ...pw, expect, resetPilotData, boot, phpAs, language, actors, lists, member, root, team, card, restrictedFront,
   internalTicket, supportTicket, organization, agent, ticketApi, status, divergentChildren, dbQuery, php };
