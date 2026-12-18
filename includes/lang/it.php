@@ -1241,4 +1241,5 @@ return [
     'OneDrive file' => 'File OneDrive',
     'Figma design' => 'Design Figma',
     'Image' => 'Immagine',
+    'Staff' => 'Team',
 ];

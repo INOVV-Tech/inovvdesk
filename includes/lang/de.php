@@ -1241,4 +1241,5 @@ return [
     'OneDrive file' => 'OneDrive Datei',
     'Figma design' => 'Figma Design',
     'Image' => 'Bild',
+    'Staff' => 'Team',
 ];

@@ -78,9 +78,9 @@ function project_render_board_grid_card(array $board, bool $is_archived = false,
         <a href="<?php echo e($board_url); ?>" class="project-board-card-body" title="<?php echo e($board_name); ?>">
             <strong class="project-board-card-name"><?php echo e($board_name); ?></strong>
             <?php if (!empty($board['visible_child_count'])): ?>
-                <small><?= e(t('Subprojects')) ?> (<?= (int) $board['visible_child_count'] ?>)</small>
+                <small><?= e(t('Teams')) ?> (<?= (int) $board['visible_child_count'] ?>)</small>
             <?php elseif (!empty($board['parent_board_id'])): ?>
-                <small><?= e(t('Subproject')) ?></small>
+                <small><?= e(t('Team')) ?></small>
             <?php endif; ?>
             <?php if (trim((string) ($board['description'] ?? '')) !== ''): ?>
                 <span class="project-board-card-description"><?php echo e($board['description']); ?></span>

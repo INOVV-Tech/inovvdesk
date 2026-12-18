@@ -160,7 +160,7 @@ function project_workspace_staff(int $user_id): array
 {
     $user = get_user($user_id);
     if (!$user || empty($user['is_active']) || !project_is_staff_user($user)) {
-        throw new InvalidArgumentException(t('Select a team member.'));
+        throw new InvalidArgumentException(t('Select a person.'));
     }
     return $user;
 }
@@ -196,11 +196,11 @@ function project_workspace_text(array $input, string $field): string
 function project_workspace_create_child(array $root, array $actor, array $input): void
 {
     if (!empty($root['parent_board_id']) || !empty($root['is_archived'])) {
-        throw new DomainException(t('Only an active root project can have subprojects.'), 409);
+        throw new DomainException(t('Only an active root project can have teams.'), 409);
     }
     $lead = project_workspace_staff((int) ($input['manager_id'] ?? 0));
     $members = $input['member_ids'] ?? [];
-    if (!is_array($members)) throw new InvalidArgumentException(t('Select a team member.'));
+    if (!is_array($members)) throw new InvalidArgumentException(t('Select a person.'));
     $child = (int) db_insert('project_boards', [
         'parent_board_id' => $root['id'],
         'organization_id' => $root['organization_id'],

@@ -1456,4 +1456,7 @@ return [
     'OneDrive file' => 'Soubor OneDrive',
     'Figma design' => 'Figma design',
     'Image' => 'Obrázek',
+    'Staff' => 'Tým',
+    'Staff time' => 'Čas týmu',
+    'No staff time yet.' => 'Zatím žádný čas týmu.',
 ];

@@ -1440,7 +1440,7 @@ require_once BASE_PATH . '/includes/header.php';
                     $ww_hidden = $is_section_hidden;
                     include BASE_PATH . '/includes/components/widget-wrap-open.php'; ?>
                     <?php $sh_icon = 'users';
-                    $sh_title = t('Team');
+                    $sh_title = t('Staff');
                     $sh_link_url = $link_reports;
                     $sh_link_label = t('Report');
                     include BASE_PATH . '/includes/components/section-header.php'; ?>
