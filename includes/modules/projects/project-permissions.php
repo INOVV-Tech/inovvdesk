@@ -10,6 +10,8 @@
  * clients share one model.
  */
 
+require_once __DIR__ . '/project-hierarchy-time.php';
+
 function project_is_staff_user(?array $user = null): bool
 {
     $user = $user ?? (function_exists('current_user') ? current_user() : null);
