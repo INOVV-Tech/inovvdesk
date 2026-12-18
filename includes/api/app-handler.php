@@ -496,14 +496,19 @@ function api_app_log_time()
     }
 
     $started_at = !empty($input['started_at']) ? (string) $input['started_at'] : date('Y-m-d H:i:s');
-    $entry_id = add_manual_time_entry((int) $ticket['id'], (int) $user['id'], [
-        'started_at' => $started_at,
-        'ended_at' => !empty($input['ended_at']) ? (string) $input['ended_at'] : date('Y-m-d H:i:s', strtotime($started_at) + ($duration * 60)),
-        'duration_minutes' => $duration,
-        'summary' => $input['summary'] ?? null,
-        'is_billable' => isset($input['is_billable']) ? (!empty($input['is_billable']) ? 1 : 0) : 1,
-        'source' => (function_exists('is_ai_user') && is_ai_user((int) $user['id'])) ? 'ai' : 'manual',
-    ]);
+    try {
+        $entry_id = add_manual_time_entry((int) $ticket['id'], (int) $user['id'], [
+            'started_at' => $started_at,
+            'ended_at' => !empty($input['ended_at']) ? (string) $input['ended_at'] : date('Y-m-d H:i:s', strtotime($started_at) + ($duration * 60)),
+            'duration_minutes' => $duration,
+            'summary' => $input['summary'] ?? null,
+            'is_billable' => isset($input['is_billable']) ? (!empty($input['is_billable']) ? 1 : 0) : 1,
+            'source' => (function_exists('is_ai_user') && is_ai_user((int) $user['id'])) ? 'ai' : 'manual',
+        ], null, true);
+    } catch (DomainException | InvalidArgumentException $e) {
+        $code = (int) $e->getCode();
+        api_error($e->getMessage(), in_array($code, [400, 403, 404, 409], true) ? $code : ($e instanceof DomainException ? 409 : 400));
+    }
 
     if (!$entry_id) {
         api_error('Failed to log time.', 500);

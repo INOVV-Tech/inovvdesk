@@ -728,7 +728,12 @@ function api_agent_log_time()
         $data['billable_rate'] = (float) $input['billable_rate'];
     }
 
-    $entry_id = add_manual_time_entry($ticket_id, $user['id'], $data);
+    try {
+        $entry_id = add_manual_time_entry($ticket_id, $user['id'], $data, null, true);
+    } catch (DomainException | InvalidArgumentException $e) {
+        $code = (int) $e->getCode();
+        api_error($e->getMessage(), in_array($code, [400, 403, 404, 409], true) ? $code : ($e instanceof DomainException ? 409 : 400));
+    }
 
     if (!$entry_id) {
         api_error('Failed to log time entry', 500);

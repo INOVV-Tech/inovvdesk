@@ -458,7 +458,8 @@ function stop_active_ticket_timer($ticket_id, $user_id, ?int $comment_id = null)
  *                     is_billable, source ('timer'|'manual'|'ai'), billable_rate, cost_rate
  * @param array|null $project_origin  Legacy card origin; only project_card_id is used.
  */
-function add_manual_time_entry($ticket_id, $user_id, $data, ?array $project_origin = null) {
+/** $propagate: API log-time endpoints need the writer's rejection (403/404/409/400); other callers keep the false channel. */
+function add_manual_time_entry($ticket_id, $user_id, $data, ?array $project_origin = null, bool $propagate = false) {
     if (!ticket_time_table_exists()) {
         return false;
     }
@@ -470,6 +471,9 @@ function add_manual_time_entry($ticket_id, $user_id, $data, ?array $project_orig
         return time_entry_write($actor, $ticket_id ? (int) $ticket_id : null, (int) $user_id,
             ['source' => $data['source'] ?? 'manual'] + $data, $origin);
     } catch (Throwable $e) {
+        if ($propagate && ($e instanceof DomainException || $e instanceof InvalidArgumentException)) {
+            throw $e;
+        }
         return false;
     }
 }
