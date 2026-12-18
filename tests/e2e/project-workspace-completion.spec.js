@@ -21,7 +21,7 @@ async function pilot() {
 }
 const day = '2026-11-24';
 const why = 'Duplicada, tratada no cartão original';
-const work = (f, options = {}) => ({card_id:f.id, worked_date:day, minutes:25, operation_id:randomUUID(), ticket_mode:'create', ...options});
+const work = (f, options = {}) => ({card_id:f.id, worked_date:day, minutes:25, operation_id:randomUUID(), ...options});
 const movement = (f, extra = {}) => ({card_id:f.id, to_list_id:f.a.done, order:[f.id], ...extra});
 const move = (f, extra = {}, actor = f.writer) => actor.post('project-card-move', movement(f, extra));
 const column = f => Number(scalar('SELECT list_id FROM project_cards WHERE id='+f.id));
@@ -32,6 +32,8 @@ async function success(response) {
   return response.json();
 }
 const log = async (f,more={}) => success(await f.writer.post('project-card-time',work(f,more)));
+const linkSupport = async (f,ticket_id,card_id=f.id) => success(await f.writer.post('project-card-ticket',work(f,{card_id,ticket_mode:'existing',ticket_id})));
+const linked = f => Number(scalar('SELECT ticket_id FROM project_card_ticket_links WHERE ended_at IS NULL AND card_id='+f.id));
 async function visit(page,actor,path) {
   await page.context().addCookies((await actor.r.storageState()).cookies);
   await page.goto(path,{waitUntil:'domcontentloaded'});
@@ -62,7 +64,8 @@ const events = async (f,kind,actor=f.writer) => (await detail(actor,f.id)).histo
 for (const mobile of [false,true]) test('@pw043-conclusao '+(mobile?'seletor móvel':'arraste'),async ({page})=>{
   const f=await pilot(), ticket=support(f);
   await success(await f.writer.post('app-log-time',{ticket_id:ticket,duration_minutes:5}));
-  await log(f,{card_id:f.card('Outro'),ticket_mode:'existing',ticket_id:ticket});
+  const other=f.card('Outro');
+  await linkSupport(f,ticket,other); await log(f,{card_id:other});
   await success(await f.writer.post('project-card-ticket',work(f,{ticket_mode:'existing',ticket_id:ticket})));
   expect((await move(f)).status()).toBe(409);
   await boardMove(page,f,mobile);
@@ -81,7 +84,7 @@ test('@pw044-justificativa texto, autoria e data',async ()=>{
   await success(await move(f,{justification:why}));
   expect(column(f)).toBe(f.a.done);
   expect(await events(f,'completed')).toEqual([expect.objectContaining({reason:why,actor_id:f.agent.id,created_at:expect.stringMatching(/^\d{4}-\d{2}-\d{2} /)})]);
-  expect(counts(f)).toEqual([0,0,0]);
+  expect(counts(f)).toEqual([1,1,0]);
 });
 test('@pw045-coluna-final marca semântica, repetição e quadro legado',async ()=>{
   const f=await pilot(), named=insert("INSERT INTO project_lists(board_id,name) VALUES ("+f.a.id+",'Concluído')");
@@ -200,6 +203,8 @@ test('@pw048-reabertura Trabalho, avisos e histórico',async ({page})=>{
 });
 test('@pw049-protecao-historico arquivo, nomes e recusa nos quatro pais',async ({page})=>{
   const f=await pilot(), t=await log(f);
+  await success(await move(f)); await success(await move(f,{to_list_id:f.a.open}));
+  t.ticket_id=linked(f);
   await visit(page,f.admin,boardUrl(f.a.id,'board'));
   await article(page,f).click();
   const dialog=page.locator('[data-project-card-detail-modal]');
@@ -280,6 +285,7 @@ for(const path of ['ticket','report']) test('@pw052-exclusao-horas '+path,async 
   const f=await pilot(), back=addFront(f,'Back-end');
   await access(f.admin,f.a,back,f.agent,true); await place(f,back);
   const t=await log(f); await success(await move(f));
+  t.ticket_id=linked(f);
   const actor=path==='ticket'?f.writer:f.admin;
   await total(await period(page,f),25);
   const target=path==='ticket'?'/index.php?page=ticket&id='+t.ticket_id:
@@ -301,7 +307,10 @@ for(const path of ['ticket','report']) test('@pw052-exclusao-horas '+path,async 
 test('@pw053-falha-exclusao rollback e dupla permissão',async ()=>{
   const f=await pilot(), back=addFront(f,'Back-end');
   await access(f.admin,f.a,back,f.agent,true); await place(f,back);
-  const t=await log(f,{ticket_mode:'existing',ticket_id:support(f)});
+  const supportTicket=support(f);
+  await linkSupport(f,supportTicket);
+  const t=await log(f);
+  expect(t.ticket_id).toBe(supportTicket);
   // MEMORY retains the test witness when InnoDB rolls back the audit and deletion.
   dbQuery('CREATE TABLE deletion_witness (entry_id INT PRIMARY KEY) ENGINE=MEMORY');
   dbQuery("DELIMITER //\nCREATE TRIGGER fail_delete BEFORE DELETE ON ticket_time_entries FOR EACH ROW BEGIN IF EXISTS (SELECT 1 FROM project_card_history WHERE kind='time_deleted' AND entry_id=OLD.id) THEN INSERT INTO deletion_witness VALUES (OLD.id); SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='failed after audit'; END IF; END//\nDELIMITER ;");
@@ -331,7 +340,7 @@ test('@pw055-escritas-web método, sessão e CSRF em cada família',async ()=>{
   const f=await pilot(), guest=await request.newContext({baseURL}); sessions.push(guest);
   const viewer=await as(f.viewer), id=f.a.id;
   const families=[
-    ['ticket',api('project-card-ticket'),work(f)],['time',api('project-card-time'),work(f)],['move',api('project-card-move'),movement(f,{justification:why})],
+    ['ticket',api('project-card-ticket'),work(f,{ticket_mode:'existing',ticket_id:support(f)})],['time',api('project-card-time'),work(f)],['move',api('project-card-move'),movement(f,{justification:why})],
     ['settings',boardUrl(id),{objective:'Alterado',manager_id:String(f.manager.id)}],
     ['delivery',boardUrl(id),{name:'Teste',owner_id:String(f.manager.id),due_date:day}],
     ['role',boardUrl(id),{user_id:String(f.viewer.id),role:'manager'}],

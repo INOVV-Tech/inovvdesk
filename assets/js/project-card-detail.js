@@ -284,6 +284,7 @@
         timeSection.querySelector('[data-time-entries]').innerHTML = model.entries.map(function (entry) {
             return '<li>' + esc(entry.worked_date) + ' · ' + esc(entry.author) + ' · ' + esc(entry.duration_minutes) + ' min</li>';
         }).join('');
+        timeSection.querySelector('[data-time-ticket-pending]').hidden = !!model.ticket_id;
         timeSection.querySelector('[data-time-actions]').hidden = !model.can_write || !timeForm.hidden;
     }
 
@@ -349,12 +350,6 @@
         timeSection.querySelector('[data-work-operation=time]').click();
     });
 
-    function updateTicketChoice() {
-        var choice = timeForm.elements.ticket_mode.value;
-        timeForm.querySelector('[data-time-description]').hidden = choice !== 'create';
-        timeForm.querySelector('[data-time-existing]').hidden = choice !== 'existing';
-    }
-
     function closeTimeForm() {
         timeForm.hidden = true;
         timeSection.querySelector('[data-time-actions]').hidden = false;
@@ -377,24 +372,16 @@
         timeForm.querySelector('[role=alert]').textContent = '';
         timeSection.querySelector('[data-time-status]').textContent = '';
         var logging = button.dataset.workOperation === 'time';
-        var current = timeForm.querySelector('option[value=current]');
-        if (!current.dataset.label) current.dataset.label = current.textContent;
-        current.textContent = current.dataset.label + (timeModel.ticket_id ? ' #' + timeModel.ticket_id : '');
-        current.hidden = !logging || !timeModel.ticket_id;
-        current.disabled = current.hidden;
-        timeForm.elements.ticket_mode.value = current.hidden ? 'create' : 'current';
-        timeForm.elements.description.value = timeModel.description;
+        timeForm.querySelector('[data-time-existing]').hidden = logging;
         var now = new Date();
         timeForm.elements.worked_date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
         timeForm.querySelectorAll('[data-time-duration]').forEach(function (label) { label.hidden = !logging; });
         timeForm.querySelector('[data-time-preview]').textContent = [timeModel.company,currentCard.board_name,
             currentCard.front_name || timeSection.dataset.noFront,currentCard.title].join(' · ');
-        updateTicketChoice();
         timeSection.querySelector('[data-time-actions]').hidden = true;
         timeForm.hidden = false;
-        timeForm.elements.ticket_mode.focus();
+        (logging ? timeForm.elements.worked_date : timeForm.elements.ticket_id).focus();
     });
-    timeForm.elements.ticket_mode.addEventListener('change', updateTicketChoice);
     timeForm.addEventListener('input', function () { operationId = null; });
     timeForm.addEventListener('submit', async function (event) {
         event.preventDefault();
@@ -411,10 +398,12 @@
         if (!operationId) operationId = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (n) {
             return n.toString(16).padStart(2,'0');
         }).join('');
-        var payload = {card_id:currentCardId, operation_id:operationId, ticket_mode:fields.ticket_mode.value};
-        if (payload.ticket_mode === 'create') payload.description = fields.description.value;
-        if (payload.ticket_mode === 'existing') payload.ticket_id = fields.ticket_id.value;
-        if (action === 'time') {
+        // Time goes to the usable linked ticket or stays on the card; completion creates the ticket.
+        var payload = {card_id:currentCardId, operation_id:operationId};
+        if (action === 'ticket') {
+            payload.ticket_mode = 'existing';
+            payload.ticket_id = fields.ticket_id.value;
+        } else {
             payload.worked_date = fields.worked_date.value;
             payload.minutes = fields.minutes.value;
         }

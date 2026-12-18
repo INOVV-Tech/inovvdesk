@@ -36,10 +36,14 @@ function project_origin_scope_sql(string $table, string $alias, ?array $reader):
         (SELECT 1 FROM project_boards origin_board WHERE origin_board.id=$alias.project_id AND $board AND $front)))";
 }
 
-/** Card-only entries have no ticket (LEFT JOIN): only the entry's own project scope applies to them. */
+/**
+ * Card-only entries have no ticket (LEFT JOIN). Project rows are scoped by their own board and front only (contract I5,
+ * UC-8): completion moves rows of every front to one ticket, so the ticket's front must neither widen nor narrow them.
+ */
 function project_time_scope_sql(string $entry, string $ticket, ?array $reader): string
 {
-    return "($ticket.id IS NULL OR " . project_origin_scope_sql('tickets', $ticket, $reader) . ') AND '
+    $project_row = project_origin_schema_available('ticket_time_entries') ? "$entry.audience='project_internal' OR " : '';
+    return "($ticket.id IS NULL OR $project_row" . project_origin_scope_sql('tickets', $ticket, $reader) . ') AND '
         . project_origin_scope_sql('ticket_time_entries', $entry, $reader);
 }
 
