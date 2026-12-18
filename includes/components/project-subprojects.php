@@ -7,10 +7,12 @@ $milestones = project_workspace_next_deliveries(array_column($children, 'id'), $
     <h2><?= e(t('Teams')) ?></h2>
     <ul class="project-children-list">
         <?php foreach ($children as $child): $milestone = $milestones[$child['id']] ?? null; ?>
-        <li>
+        <li data-team-id="<?= (int) $child['id'] ?>" data-members="<?= (int) $child['members'] ?>" data-open-cards="<?= (int) $child['open_cards'] ?>"
+            data-done-cards="<?= (int) $child['done_cards'] ?>" data-overdue="<?= (int) $child['overdue'] ?>">
             <div>
                 <a class="project-child-link" href="<?= e(project_board_url($child)) ?>"><?= e($child['name']) ?></a>
                 <small><?= e(t('Team lead')) ?> · <?= e($child['lead_name']) ?></small>
+                <small><?= e(t('Members')) ?> <?= (int) $child['members'] ?> · <?= e(t('Open cards')) ?> <?= (int) $child['open_cards'] ?> · <?= e(t('Done')) ?> <?= (int) $child['done_cards'] ?></small>
             </div>
             <div>
                 <small><?= e(t('Next delivery')) ?></small>
@@ -19,6 +21,7 @@ $milestones = project_workspace_next_deliveries(array_column($children, 'id'), $
                     <time datetime="<?= e($milestone['due_date']) ?>"><?= e(format_date($milestone['due_date'], 'd/m/Y')) ?></time>
                 <?php else: ?><?= e(t('No delivery planned')) ?><?php endif; ?>
             </div>
+            <?php if ($child['overdue']): ?><span><?= e(t('Overdue deliveries')) ?> (<?= (int) $child['overdue'] ?>)</span><?php endif; ?>
             <?php if ($child['blockers']): ?><span><?= e(t('Blockers')) ?> (<?= (int) $child['blockers'] ?>)</span><?php endif; ?>
         </li>
         <?php endforeach; ?>

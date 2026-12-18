@@ -144,15 +144,40 @@ function project_workspace_card_blockers(int $card_id): array
         WHERE k.card_id=? ORDER BY k.started_at DESC,k.id DESC", [$card_id]);
 }
 
+/**
+ * Members, open/done cards, overdue open deliveries and active blockers per
+ * board, in one query. Cards and blockers follow the reader's front scope;
+ * callers supply only boards the reader can view.
+ */
+function project_board_stats(array $board_ids, array $user): array
+{
+    $board_ids = array_values(array_filter(array_map('intval', $board_ids)));
+    if (!$board_ids) {
+        return [];
+    }
+    $fronts = project_front_scope_sql('c.board_id', 'c.front_id', $user);
+    $archived = project_card_archived_column_exists() ? ' AND c.is_archived=0' : '';
+    $cards = "SELECT COUNT(*) FROM project_cards c JOIN project_lists l ON l.id=c.list_id WHERE c.board_id=b.id$archived AND $fronts AND l.is_done=";
+    $rows = db_fetch_all("SELECT b.id, (SELECT COUNT(*) FROM project_board_members m WHERE m.board_id=b.id) AS members,
+        ($cards 0) AS open_cards, ($cards 1) AS done_cards,
+        (SELECT COUNT(*) FROM project_deliveries d WHERE d.board_id=b.id AND d.status='open' AND d.due_date<CURDATE()) AS overdue,
+        (SELECT COUNT(*) FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
+         WHERE c.board_id=b.id AND k.resolved_at IS NULL AND $fronts) AS blockers
+        FROM project_boards b WHERE b.id IN (" . implode(',', $board_ids) . ')');
+    return array_column(array_map(static fn($row) => array_map('intval', $row), $rows), null, 'id');
+}
+
 function project_workspace_children(int $board_id, array $user): array
 {
     $scope = project_board_scope_sql('b', $user);
-    $fronts = project_front_scope_sql('c.board_id', 'c.front_id', $user);
-    return db_fetch_all("SELECT b.id, b.name, CONCAT_WS(' ',u.first_name,u.last_name) AS lead_name,
-        (SELECT COUNT(*) FROM project_blockers k JOIN project_cards c ON c.id=k.card_id
-         WHERE c.board_id=b.id AND k.resolved_at IS NULL AND $fronts) AS blockers
+    $children = db_fetch_all("SELECT b.id, b.name, CONCAT_WS(' ',u.first_name,u.last_name) AS lead_name
         FROM project_boards b LEFT JOIN users u ON u.id=b.manager_id
         WHERE b.parent_board_id=? AND b.is_archived=0 AND $scope ORDER BY b.name,b.id", [$board_id]);
+    $stats = project_board_stats(array_column($children, 'id'), $user);
+    foreach ($children as &$child) {
+        $child += $stats[(int) $child['id']] ?? [];
+    }
+    return $children;
 }
 
 /**

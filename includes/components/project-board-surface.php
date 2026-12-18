@@ -278,11 +278,13 @@ function project_render_archived_column(array $archived_cards, bool $can_execute
 
 function project_render_board(array $lists, array $cards_by_list, string $role = 'manager'): void
 {
+    // Pilot boards complete cards only by moving them into the final column (F01 R5).
+    $pilot = $lists && !empty(project_board_get((int) ($lists[0]['board_id'] ?? 0))['workspace_enabled']);
     ?>
     <div class="project-board-wrapper" data-project-board-scope>
         <div class="project-board">
             <?php foreach ($lists as $list): ?>
-                <?php project_render_project_column($list, $cards_by_list[(int) ($list['id'] ?? 0)] ?? [], $role); ?>
+                <?php project_render_project_column($list, $cards_by_list[(int) ($list['id'] ?? 0)] ?? [], $role, $pilot && !empty($list['is_done'])); ?>
             <?php endforeach; ?>
 
             <?php if ($role === 'manager'): ?>
@@ -306,7 +308,7 @@ function project_render_board(array $lists, array $cards_by_list, string $role =
     <?php
 }
 
-function project_render_project_column(array $list, array $cards, string $role = 'manager'): void
+function project_render_project_column(array $list, array $cards, string $role = 'manager', bool $final = false): void
 {
     $list_id = (int) ($list['id'] ?? 0);
     ?>
@@ -335,7 +337,7 @@ function project_render_project_column(array $list, array $cards, string $role =
                 <?php project_render_project_card($card, false, $role !== 'viewer'); ?>
             <?php endforeach; ?>
         </div>
-        <?php if ($role !== 'viewer'): ?>
+        <?php if ($role !== 'viewer' && !$final): ?>
         <div class="project-card-composer">
             <button type="button" class="project-card-composer-open fd-button fd-button--secondary fd-button--sm w-full"
                     data-project-action="card-open-create" data-project-list-id="<?php echo $list_id; ?>">
