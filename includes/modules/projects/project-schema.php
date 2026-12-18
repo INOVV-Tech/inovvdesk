@@ -324,13 +324,24 @@ function project_parent_column_exists(): bool
     return $found || ($found = (bool) db_fetch_one("SHOW COLUMNS FROM project_boards LIKE 'parent_board_id'"));
 }
 
+/** Cache only confirmed support. Card-only time entries need a nullable ticket_id (F01 ledger migration). */
+function project_time_origin_column_ready(): bool
+{
+    static $ready = false;
+    return $ready || ($ready = (bool) db_fetch_one("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+        AND TABLE_NAME='ticket_time_entries' AND COLUMN_NAME='ticket_id' AND IS_NULLABLE='YES'"));
+}
+
 function ensure_project_workspace_schema(): bool
 {
     if (!project_parent_column_exists() || !column_exists('project_boards', 'workspace_enabled') || !table_exists('project_blockers')
         || !column_exists('tickets', 'audience') || !column_exists('ticket_time_entries', 'audience')
-        || !table_exists('project_card_ticket_links') || !table_exists('project_card_operations') || !table_exists('project_card_history')) {
+        || !table_exists('project_card_ticket_links') || !table_exists('project_card_operations') || !table_exists('project_card_history')
+        || !project_time_origin_column_ready()) {
         require_once __DIR__ . '/workspace-migration.php';
-        project_workspace_migrate(get_db());
+        foreach (project_workspace_migrate(get_db()) as $warning) {
+            error_log('Project workspace migration: ' . $warning);
+        }
     }
     return true;
 }

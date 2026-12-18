@@ -196,7 +196,8 @@ CREATE TABLE IF NOT EXISTS ticket_time_entries (
     project_id INT NULL,
     front_id_at_entry INT NULL,
     audience ENUM('support','project_internal') NOT NULL DEFAULT 'support',
-    ticket_id INT NOT NULL,
+    -- NULL only for project hours recorded before the card's completion ticket exists.
+    ticket_id INT NULL,
     user_id INT NOT NULL,
     comment_id INT,
     started_at DATETIME NOT NULL,
@@ -219,7 +220,10 @@ CREATE TABLE IF NOT EXISTS ticket_time_entries (
     INDEX idx_started (started_at),
     INDEX idx_ended (ended_at),
     INDEX idx_time_project_card (project_card_id),
-    INDEX idx_created (created_at)
+    INDEX idx_time_project_started (project_id, started_at),
+    INDEX idx_created (created_at),
+    CONSTRAINT chk_tte_origin CHECK ((audience='support' AND project_card_id IS NULL AND ticket_id IS NOT NULL)
+        OR (audience='project_internal' AND project_card_id IS NOT NULL AND project_id IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Per-agent/client billable rate overrides for time reports
@@ -814,6 +818,17 @@ CREATE TABLE IF NOT EXISTS project_cards (
     INDEX idx_project_cards_priority (priority),
     INDEX idx_project_cards_archived (is_archived)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Time entries keep their origin card. Added here because project_cards is created after ticket_time_entries;
+-- guarded so a reinstall over existing tables stays idempotent and never fails on legacy dangling rows.
+SET @fk_tte_project_card = (SELECT IF(COUNT(*) = 0 AND NOT EXISTS (SELECT 1 FROM ticket_time_entries e
+        LEFT JOIN project_cards c ON c.id = e.project_card_id WHERE e.project_card_id IS NOT NULL AND c.id IS NULL),
+    'ALTER TABLE ticket_time_entries ADD CONSTRAINT fk_tte_project_card FOREIGN KEY (project_card_id) REFERENCES project_cards(id) ON DELETE RESTRICT',
+    'DO 0') FROM information_schema.REFERENTIAL_CONSTRAINTS
+    WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'ticket_time_entries' AND CONSTRAINT_NAME = 'fk_tte_project_card');
+PREPARE fk_tte_project_card_stmt FROM @fk_tte_project_card;
+EXECUTE fk_tte_project_card_stmt;
+DEALLOCATE PREPARE fk_tte_project_card_stmt;
 
 -- Project card comments (internal, staff-only module)
 CREATE TABLE IF NOT EXISTS project_card_comments (

@@ -1648,7 +1648,9 @@ if (!$check) {
 
 try {
     require_once BASE_PATH . '/includes/modules/projects/workspace-migration.php';
-    project_workspace_migrate(get_db());
+    foreach (project_workspace_migrate(get_db()) as $warning) {
+        $messages[] = 'WARN: ' . $warning;
+    }
 } catch (Throwable $e) {
     $messages[] = 'ERROR: Project workspace migration: ' . $e->getMessage();
 }

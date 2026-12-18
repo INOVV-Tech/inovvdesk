@@ -1,6 +1,6 @@
 <?php
-/** Upgrade existing project tables to the same schema the installer creates. */
-function project_workspace_migrate(PDO $pdo): void
+/** Upgrade existing project tables to the same schema the installer creates. Returns upgrade warnings. */
+function project_workspace_migrate(PDO $pdo): array
 {
     $columns = [
         'project_boards' => [
@@ -76,4 +76,73 @@ function project_workspace_migrate(PDO $pdo): void
             }
         }
     }
+    return project_time_origin_migrate($pdo);
+}
+
+/** SQL for the ledger origin invariant I1 (contract section 1). Aliasless: valid in CHECK and in queries. */
+const PROJECT_TIME_ORIGIN_SQL = "(audience='support' AND project_card_id IS NULL AND ticket_id IS NOT NULL)
+    OR (audience='project_internal' AND project_card_id IS NOT NULL AND project_id IS NOT NULL)";
+
+/** Engines whose CHECK constraints are enforced: MariaDB >= 10.2.1, MySQL >= 8.0.16. */
+function project_time_check_enforced(PDO $pdo): bool
+{
+    $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
+    preg_match('/^\d+\.\d+\.\d+/', $version, $number);
+    $number = $number[0] ?? '0.0.0';
+    return stripos($version, 'mariadb') !== false ? version_compare($number, '10.2.1', '>=') : version_compare($number, '8.0.16', '>=');
+}
+
+/**
+ * Expand-only, idempotent migration of the time ledger (F01-T03): card-only rows need a nullable ticket_id.
+ * Never deletes or rewrites rows. Each step is guarded by information_schema and retried on the next run.
+ */
+function project_time_origin_migrate(PDO $pdo): array
+{
+    $scalar = static fn(string $sql) => $pdo->query($sql)->fetchColumn();
+    $table = "TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ticket_time_entries'";
+    $constraint = "CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='ticket_time_entries' AND CONSTRAINT_NAME=";
+    $pending = static function () use ($pdo, $scalar, $table, $constraint): array {
+        $changes = $warnings = [];
+        if ($scalar("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE $table AND COLUMN_NAME='ticket_id'") === 'NO') {
+            $changes[] = 'MODIFY ticket_id INT NULL';
+        }
+        if (!$scalar("SELECT 1 FROM information_schema.TABLE_CONSTRAINTS WHERE {$constraint}'chk_tte_origin'")) {
+            $invalid = (int) $scalar('SELECT COUNT(*) FROM ticket_time_entries WHERE NOT (' . PROJECT_TIME_ORIGIN_SQL . ')');
+            if (!project_time_check_enforced($pdo)) {
+                $warnings[] = 'Time origin CHECK is not enforced by this database engine; the application writer and time_entry_origin_violations() guard the origin.';
+            } elseif ($invalid > 0) {
+                $warnings[] = "Time origin CHECK not added: $invalid time entries have an invalid origin.";
+            } else {
+                $changes[] = 'ADD CONSTRAINT chk_tte_origin CHECK (' . PROJECT_TIME_ORIGIN_SQL . ')';
+            }
+        }
+        if (!$scalar("SELECT 1 FROM information_schema.STATISTICS WHERE $table AND INDEX_NAME='idx_time_project_started'")) {
+            $changes[] = 'ADD INDEX idx_time_project_started (project_id, started_at)';
+        }
+        return [$changes, $warnings];
+    };
+    [$changes, $warnings] = $pending();
+    if ($changes) {
+        try {
+            $pdo->exec('ALTER TABLE ticket_time_entries ' . implode(', ', $changes));
+        } catch (PDOException $error) {
+            if ($pending()[0]) throw $error; // A concurrent run may have converged first.
+        }
+    }
+    $fk = static fn() => $scalar("SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE {$constraint}'fk_tte_project_card'");
+    if (!$fk()) {
+        $dangling = (int) $scalar('SELECT COUNT(*) FROM ticket_time_entries e LEFT JOIN project_cards c ON c.id=e.project_card_id
+            WHERE e.project_card_id IS NOT NULL AND c.id IS NULL');
+        if ($dangling > 0) {
+            $warnings[] = "Time card foreign key not added: $dangling time entries reference missing project cards.";
+        } else {
+            try {
+                $pdo->exec('ALTER TABLE ticket_time_entries ADD CONSTRAINT fk_tte_project_card
+                    FOREIGN KEY (project_card_id) REFERENCES project_cards(id) ON DELETE RESTRICT');
+            } catch (PDOException $error) {
+                if (!$fk()) throw $error;
+            }
+        }
+    }
+    return $warnings;
 }
