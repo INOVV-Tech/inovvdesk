@@ -63,7 +63,7 @@ function project_time_ticket_scope_sql(string $entry, string $ticket, ?array $re
     if ($scope === 'all') {
         return '1=1';
     }
-    $open = "$ticket.id IS NULL OR " . (project_origin_schema_available('tickets') ? "$ticket.audience='project_internal' OR " : '');
+    $open = "$ticket.id IS NULL OR " . (project_origin_schema_available('tickets') ? "$ticket.audience='project_internal' OR $entry.audience='project_internal' OR " : '');
     $organizations = $scope === 'organization' && function_exists('get_user_organization_ids')
         ? array_map('intval', get_user_organization_ids($user_id)) : [];
     if ($organizations) {

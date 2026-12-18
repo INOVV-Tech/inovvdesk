@@ -456,6 +456,9 @@ function api_app_add_comment()
     }
 
     $ticket = api_app_resolve_ticket($input, $user);
+    if (($ticket['audience'] ?? '') === 'project_internal' && !can_edit_ticket($ticket, $user)) {
+        api_error('Forbidden', 403);
+    }
     $is_internal = !empty($input['is_internal']) && is_agent();
     $comment_id = add_comment((int) $ticket['id'], (int) $user['id'], $content, $is_internal ? 1 : 0);
     if (!$comment_id) {

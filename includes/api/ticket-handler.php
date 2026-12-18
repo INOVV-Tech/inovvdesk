@@ -481,6 +481,9 @@ function api_cancel_ticket() {
     if (!can_see_ticket($ticket, $user)) {
         api_error('Forbidden', 403);
     }
+    if (($ticket['audience'] ?? '') === 'project_internal' && !can_edit_ticket($ticket, $user)) {
+        api_error('Forbidden', 403);
+    }
 
     // Safety: only allow cancellation if ticket has no comments and no completed time entries
     $comment_count = (int)db_fetch_one("SELECT COUNT(*) AS cnt FROM comments WHERE ticket_id = ?", [$ticket_id])['cnt'];

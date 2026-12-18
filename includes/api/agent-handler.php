@@ -567,6 +567,9 @@ function api_agent_add_comment()
     $ticket = api_agent_resolve_ticket($input, $user, 'ticket_hash', 'ticket_id');
     $ticket_id = (int) $ticket['id'];
     $is_internal = !empty($input['is_internal']) ? 1 : 0;
+    if (($ticket['audience'] ?? '') === 'project_internal' && !can_edit_ticket($ticket, $user)) {
+        api_error('Forbidden', 403);
+    }
 
     $comment_id = add_comment($ticket_id, $user['id'], $input['content'], $is_internal);
     if (!$comment_id) {
@@ -640,6 +643,9 @@ function api_agent_update_status()
     $user = current_user();
     $ticket = api_agent_resolve_ticket($input, $user, 'ticket_hash', 'ticket_id');
     $ticket_id = (int) $ticket['id'];
+    if (($ticket['audience'] ?? '') === 'project_internal' && !can_edit_ticket($ticket, $user)) {
+        api_error('Forbidden', 403);
+    }
 
     // Verify status exists
     $status = api_agent_status_by_id((int) $status_id);

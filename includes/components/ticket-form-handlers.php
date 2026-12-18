@@ -49,6 +49,12 @@ if (!function_exists('ticket_parse_manual_duration_minutes')) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf_token();
 
+    // Reading a project board never implies writing its internal tickets (D03, REQ-P1).
+    if (($ticket['audience'] ?? '') === 'project_internal' && !can_edit_ticket($ticket, $user)) {
+        flash(t('Access denied.'), 'error');
+        redirect('ticket', ['id' => $ticket_id]);
+    }
+
     // Create share link
     if (isset($_POST['create_share_link'])) {
         $expires_input = trim($_POST['share_expires_at'] ?? '');
