@@ -218,7 +218,7 @@ function project_board_delete(int $board_id): bool
  * Management counters only for admins and the company's executives. Null
  * when the company does not exist.
  */
-function project_company_overview(int $organization_id, array $boards, array $user): ?array
+function project_company_overview(int $organization_id, array $boards, array $user, ?array $period = null): ?array
 {
     $organization = $organization_id > 0 ? get_organization($organization_id) : null;
     if (!$organization) {
@@ -248,6 +248,9 @@ function project_company_overview(int $organization_id, array $boards, array $us
             $roots[(int) $board['parent_board_id']]['teams'][] = $board;
         }
     }
+    $management = project_can_view_organization_overview($organization_id, $user);
+    // Company hours: project rows by board plus the support remainder (project_id NULL), all through the reader.
+    $hours = $management && $period ? project_hierarchy_time_totals($user, 'organization', $organization_id, $period, ['project']) : null;
     return ['organization' => $organization, 'roots' => array_values($roots), 'totals' => $totals,
-        'management' => project_can_view_organization_overview($organization_id, $user)];
+        'management' => $management, 'hours' => $hours, 'boards' => $boards];
 }

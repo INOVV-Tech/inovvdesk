@@ -34,3 +34,17 @@ function project_hierarchy_time_totals(array $user, string $level, int $id, arra
     }
     return $total + ['rows' => $rows];
 }
+
+/** Inclusive period from period_start/period_end (Y-m-d); the current month by default. Null when invalid. */
+function project_hierarchy_period(array $query): ?array
+{
+    $start = $query['period_start'] ?? date('Y-m-01');
+    $end = $query['period_end'] ?? date('Y-m-t');
+    foreach ([$start, $end] as $value) {
+        $date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+        if (!$date || $date->format('Y-m-d') !== $value) {
+            return null;
+        }
+    }
+    return $start <= $end ? ['from' => $start, 'to' => $end] : null;
+}

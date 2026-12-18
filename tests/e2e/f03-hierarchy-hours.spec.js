@@ -93,3 +93,49 @@ test('@f03-t10 hierarchy totals: count once, unticketed included, fronts and com
   expect(hours(admin, 'area', f.rootA.id).error).toBe('InvalidArgumentException');
   expect(hours(admin, 'team', f.teamA.id, [], { project_ids: [f.teamB.id] }).error).toBe('InvalidArgumentException');
 });
+
+test('@f03-t11 hours UI: team panel, root rollup and company overview match the service', async ({ page }) => {
+  const f = world(), crew = F.actors();
+  const range = '&period_start=2026-11-01&period_end=2026-11-30';
+  const open = async (person, url) => {
+    await page.context().clearCookies();
+    await page.context().addCookies((await (await crew.as(person)).r.storageState()).cookies);
+    await page.goto(url);
+  };
+  try {
+    // Team panel: front breakdown includes card-only work; the restricted front only for its members.
+    await open(f.front, F.boardUrl(f.teamA.id) + range);
+    const team = page.locator('[data-project-period]');
+    await expect(team.locator('[data-period-total]')).toHaveText('140');
+    await expect(team.locator('[data-period-front]').filter({ hasText: 'Secret' }).locator('[data-minutes]')).toHaveText('80');
+    await expect(team.locator('[data-period-front]').filter({ hasText: /Sem frente|No workstream/ }).locator('[data-minutes]')).toHaveText('60');
+    await expect(team).toContainText('Os totais incluem apenas as horas que você pode acessar.');
+    await expect(team.locator('[data-period-team]')).toHaveCount(0);
+    // Root rollup for the root manager: own activities + each visible team, restricted front excluded.
+    await open(f.lead, F.boardUrl(f.rootA.id) + range);
+    const rollup = page.locator('[data-period-rollup]');
+    await expect(rollup).toHaveAttribute('data-period-rollup', '70');
+    await expect(rollup.locator('[data-period-team="' + f.rootA.id + '"] [data-minutes]')).toHaveText('10');
+    await expect(rollup.locator('[data-period-team="' + f.teamA.id + '"] [data-minutes]')).toHaveText('60');
+    expect(hours(f.lead, 'project', f.rootA.id).minutes).toBe(70);
+    // Company overview hours: executive (grant ∩ membership) and admin; values equal the service output.
+    // session(undefined) is the admin.
+    for (const [person, reader, expected] of [[f.exec, f.exec, { total: 550, support: 480, team: 60 }],
+      [undefined, { id: f.adminId }, { total: 630, support: 480, team: 140 }]]) {
+      await open(person, '/index.php?page=projects&organization_id=' + f.org + range);
+      const hoursBox = page.locator('[data-overview-hours]');
+      await expect(hoursBox).toHaveAttribute('data-overview-hours', String(expected.total));
+      await expect(hoursBox.locator('[data-overview-hours-support]')).toHaveText(String(expected.support));
+      await expect(hoursBox.locator('[data-overview-hours-project="' + f.teamA.id + '"]')).toHaveText(String(expected.team));
+      await expect(hoursBox).not.toContainText(f.name + ' TeamB');
+      expect(hours(reader, 'organization', f.org).minutes).toBe(expected.total);
+    }
+    // Root manager without a grant: no company hours; a foreign company shows nothing for the executive.
+    await open(f.lead, '/index.php?page=projects&organization_id=' + f.org + range);
+    await expect(page.locator('[data-company-overview]')).toBeVisible();
+    await expect(page.locator('[data-overview-hours]')).toHaveCount(0);
+    await open(f.exec, '/index.php?page=projects&organization_id=' + f.o2 + range);
+    await expect(page.locator('[data-overview-hours]')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(f.name + ' RootB');
+  } finally { await crew.dispose(); }
+});

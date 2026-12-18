@@ -21,7 +21,7 @@ $show_archived = ($_GET['archived'] ?? '') === '1';
 $pilot_ids = array_column(array_filter($project_boards, static fn($board) =>
     !empty($board['workspace_enabled']) && empty($board['is_archived'])), 'id');
 $next_deliveries = project_workspace_next_deliveries($pilot_ids, $user);
-$company_overview = isset($_GET['organization_id']) ? project_company_overview((int) $_GET['organization_id'], $project_boards, $user) : null;
+$company_overview = isset($_GET['organization_id']) ? project_company_overview((int) $_GET['organization_id'], $project_boards, $user, project_hierarchy_period($_GET)) : null;
 
 require_once BASE_PATH . '/includes/header.php';
 ?>

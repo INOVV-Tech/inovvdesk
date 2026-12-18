@@ -78,6 +78,19 @@ function project_render_company_overview(array $overview): void
             <p><?= e(t('Projects')) ?> <?= (int) $totals['projects'] ?> · <?= e(t('Teams')) ?> <?= (int) $totals['teams'] ?> · <?= e($counts($totals)) ?>
                 · <?= e(t('Overdue deliveries')) ?> <?= (int) $totals['overdue'] ?> · <?= e(t('Blockers')) ?> <?= (int) $totals['blockers'] ?></p>
             <small><?= e(t('Counts include only cards you can access.')) ?></small>
+            <?php if ($overview['hours'] !== null): $hours = $overview['hours']; ?>
+            <div data-overview-hours="<?= (int) $hours['minutes'] ?>">
+                <p><?= e(t('Company hours')) ?> · <?= (int) $hours['minutes'] ?> min</p>
+                <ul><?php foreach ($hours['rows'] as $row): ?>
+                    <?php if ($row['project_id'] === null): ?>
+                    <li><?= e(t('Support and other')) ?> · <span data-overview-hours-support><?= (int) $row['minutes'] ?></span> min</li>
+                    <?php else: $name = $overview['boards'][$row['project_id']]['name'] ?? (project_board_get($row['project_id'])['name'] ?? ''); ?>
+                    <li><?= e($name) ?> · <span data-overview-hours-project="<?= (int) $row['project_id'] ?>"><?= (int) $row['minutes'] ?></span> min</li>
+                    <?php endif; ?>
+                <?php endforeach; ?></ul>
+                <small><?= e(t('Totals include only hours you can access.')) ?></small>
+            </div>
+            <?php endif; ?>
         </header>
         <?php elseif ($overview['roots']): ?>
         <h2 class="text-base font-semibold mb-2"><?= e($overview['organization']['name']) ?></h2>
